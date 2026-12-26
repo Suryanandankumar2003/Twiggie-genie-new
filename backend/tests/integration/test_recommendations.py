@@ -1,5 +1,7 @@
 """Order memory is private and current safety rules still control suggestions."""
 
+from datetime import UTC, datetime
+
 import httpx2
 from sqlalchemy.orm import Session
 
@@ -154,3 +156,47 @@ def test_weather_unavailable_is_not_invented(db_session: Session) -> None:
     assert result.context == "unavailable"
     assert result.source is None
     assert result.items == []
+
+
+def test_weather_retries_transient_provider_failure_and_normalizes_utc_time(
+    db_session: Session,
+) -> None:
+    add_catalog(db_session)
+    user = add_user(db_session)
+    add_profile(db_session, user, diet=Diet.VEG, city=City.BENGALURU)
+    add_address(db_session, user, is_default=True)
+    settings = Settings(_env_file=None, weather_max_retries=1)
+    responses = iter(
+        [
+            httpx2.Response(503),
+            httpx2.Response(
+                200,
+                json={
+                    "current": {
+                        "temperature_2m": 18,
+                        "precipitation": 0,
+                        "time": "2026-12-22T13:00",
+                    }
+                },
+            ),
+        ]
+    )
+    calls = 0
+
+    def provider(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        return next(responses)
+
+    with httpx2.Client(transport=httpx2.MockTransport(provider)) as client:
+        result = weather_recommendations(
+            db_session,
+            user,
+            settings,
+            datetime(2026, 12, 22, 7, 30, tzinfo=UTC),
+            client,
+        )
+
+    assert calls == 2
+    assert result.context == "cool"
+    assert result.source == "Open-Meteo"

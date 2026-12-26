@@ -9,6 +9,35 @@ recommendations, authenticated live tracking, Hindi/Hinglish support, browser
 voice controls, group orders, and local time/weather suggestions. See the
 Phase 11 results below. Phase 12 work and exact current evidence follow.
 
+## Weather production investigation (27 December 2026)
+
+- The checked-out code is `a6cded9`, which is also `origin/main`; the
+  repository contains no Render service URL, Render manifest, deployment
+  metadata or exported Render logs. The project documents that it was not
+  deployed, so a production exception and Render-side verification cannot be
+  claimed from this workspace.
+- Local weather handling now has `WEATHER_TIMEOUT_SECONDS` (default 4) and
+  `WEATHER_MAX_RETRIES` (default 1). Only transport errors and HTTP 408, 429,
+  500, 502, 503 and 504 are retried. The retry is bounded and does not alter
+  catalogue, opening-hours, allergen, diet or budget rules.
+- Weather failures now log the request ID, provider, HTTP status when present,
+  exception type/message, timeout and retry budget. Secrets and request
+  coordinates are not logged. Naive Open-Meteo local timestamps are interpreted
+  as IST and all freshness checks compare aware IST values, avoiding a UTC
+  server versus IST provider mismatch.
+- This sandbox cannot make outbound sockets: a direct Open-Meteo probe failed
+  at the local permission layer before DNS/TLS/HTTP. It is therefore not
+  evidence of an Open-Meteo or Render failure.
+
+### Weather investigation checks actually run
+
+| Check | Actual result |
+| --- | --- |
+| Recommendation integration and configuration tests | **38 passed, 0 failed** |
+| Ruff on changed backend and test files | **Passed** |
+| Direct outbound Open-Meteo probe from this sandbox | **Blocked locally**: socket permission error before provider response |
+| Render logs, deployed version/config comparison, Render smoke | **Blocked**: no Render URL/log access is present in the checkout |
+
 ## Phase 12 local verification (26 December 2026)
 
 - **12.1 Production configuration:** removed runtime dependence on Gemini

@@ -132,6 +132,11 @@ class Settings(BaseSettings):
     # Optional live weather suggestions. Open-Meteo's free endpoint needs no key
     # for non-commercial use; disable it when that licence does not apply.
     weather_provider: Literal["disabled", "open_meteo"] = "open_meteo"
+    # Outbound weather calls are deliberately short and bounded. A single
+    # retry helps with a sleeping/temporarily busy provider without turning a
+    # recommendation request into a long-running request.
+    weather_timeout_seconds: float = Field(default=4.0, ge=1.0, le=30.0)
+    weather_max_retries: int = Field(default=1, ge=0, le=2)
 
     # Address suggestions for user-selected pins. Disable for city-only lookup.
     address_lookup_provider: Literal["disabled", "photon"] = "photon"

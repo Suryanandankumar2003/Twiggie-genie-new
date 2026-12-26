@@ -4,6 +4,8 @@ The JSON profile field stores only opt-in settings and the last clear time. It
 never stores a permission to ignore a changed diet, allergen or budget.
 """
 
+import logging
+import time
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -26,6 +28,11 @@ from app.schemas.recommendation import (
 from app.services import catalog_service
 from app.services.profile_service import default_address
 from app.utils.time import to_ist, utc_now
+
+logger = logging.getLogger(__name__)
+
+_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+_TRANSIENT_WEATHER_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 
 
 def _settings(user: User) -> dict:
@@ -202,28 +209,21 @@ def weather_recommendations(
             items=[],
             message="Set a delivery address for local weather suggestions.",
         )
+
+    params = {
+        "latitude": address.lat,
+        "longitude": address.lng,
+        "current": "temperature_2m,precipitation,weather_code",
+        "timezone": "Asia/Kolkata",
+    }
+    response_status: int | None = None
     try:
         if http_client is None:
-            with httpx2.Client(timeout=4) as client:
-                response = client.get(
-                    "https://api.open-meteo.com/v1/forecast",
-                    params={
-                        "latitude": address.lat,
-                        "longitude": address.lng,
-                        "current": "temperature_2m,precipitation,weather_code",
-                        "timezone": "Asia/Kolkata",
-                    },
-                )
+            with httpx2.Client(timeout=settings.weather_timeout_seconds) as client:
+                response = _get_weather(client, params, settings)
         else:
-            response = http_client.get(
-                "https://api.open-meteo.com/v1/forecast",
-                params={
-                    "latitude": address.lat,
-                    "longitude": address.lng,
-                    "current": "temperature_2m,precipitation,weather_code",
-                    "timezone": "Asia/Kolkata",
-                },
-            )
+            response = _get_weather(http_client, params, settings)
+        response_status = response.status_code
         response.raise_for_status()
         current = response.json()["current"]
         temperature = float(current["temperature_2m"])
@@ -231,10 +231,30 @@ def weather_recommendations(
         observed = str(current["time"])
         if not (-50 <= temperature <= 60 and 0 <= rain <= 500):
             raise ValueError("Invalid weather values")
-        observed_time = datetime.fromisoformat(observed).replace(tzinfo=to_ist(now).tzinfo)
-        if not -timedelta(minutes=15) <= now - observed_time <= timedelta(hours=2):
+        observed_time = datetime.fromisoformat(observed)
+        # Open-Meteo returns a local wall-clock timestamp when timezone=IST is
+        # requested. Treat a timestamp without an offset as IST, but preserve
+        # an offset if the provider includes one. Compare in one timezone so a
+        # UTC Render process cannot accidentally reject valid IST data.
+        if observed_time.tzinfo is None:
+            observed_time = observed_time.replace(tzinfo=to_ist(now).tzinfo)
+        observed_time = observed_time.astimezone(to_ist(now).tzinfo)
+        now_ist = to_ist(now)
+        if not -timedelta(minutes=15) <= now_ist - observed_time <= timedelta(hours=2):
             raise ValueError("Stale weather values")
-    except (httpx2.HTTPError, KeyError, ValueError, TypeError):
+    except (httpx2.HTTPError, KeyError, ValueError, TypeError, IndexError) as exc:
+        logger.warning(
+            "weather recommendation unavailable",
+            extra={
+                "provider": settings.weather_provider,
+                "status_code": response_status,
+                "error_type": type(exc).__name__,
+                "error_message": str(exc)[:240],
+                "timeout_seconds": settings.weather_timeout_seconds,
+                "max_retries": settings.weather_max_retries,
+            },
+            exc_info=logger.isEnabledFor(logging.DEBUG),
+        )
         return ContextRecommendationsOut(
             context="unavailable", items=[], message="Live weather is unavailable right now."
         )
@@ -264,3 +284,32 @@ def weather_recommendations(
         items=items,
         message=None if items else "No safe matching dishes are available right now.",
     )
+
+
+def _get_weather(
+    client: httpx2.Client,
+    params: dict[str, object],
+    settings: Settings,
+) -> httpx2.Response:
+    """Fetch weather with a small retry budget for transient failures only."""
+    attempts = settings.weather_max_retries + 1
+    for attempt in range(attempts):
+        try:
+            response = client.get(_WEATHER_URL, params=params)
+        except httpx2.HTTPError as exc:
+            if attempt + 1 >= attempts:
+                raise
+            logger.info(
+                "retrying weather provider request",
+                extra={"attempt": attempt + 1, "reason": type(exc).__name__},
+            )
+            time.sleep(min(0.25 * (2**attempt), 1.0))
+            continue
+        if response.status_code not in _TRANSIENT_WEATHER_STATUS or attempt + 1 >= attempts:
+            return response
+        logger.info(
+            "retrying weather provider response",
+            extra={"attempt": attempt + 1, "status_code": response.status_code},
+        )
+        time.sleep(min(0.25 * (2**attempt), 1.0))
+    raise RuntimeError("weather retry loop ended unexpectedly")
