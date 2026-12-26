@@ -11,14 +11,13 @@ Phase 11 results below. Phase 12 work and exact current evidence follow.
 
 ## Weather production investigation (27 December 2026)
 
-- The checked-out code is `a6cded9`, which is also `origin/main`; the
-  repository contains no Render service URL, Render manifest, deployment
-  metadata or exported Render logs. The project documents that it was not
-  deployed, so a production exception and Render-side verification cannot be
-  claimed from this workspace.
+- The checked-out code was `a6cded9` before this fix; the supplied Render logs
+  identify the deployed endpoint as
+  `twiggy-genie-backend-hy6k.onrender.com`.
 - Local weather handling now has `WEATHER_TIMEOUT_SECONDS` (default 4) and
-  `WEATHER_MAX_RETRIES` (default 1). Only transport errors and HTTP 408, 429,
-  500, 502, 503 and 504 are retried. The retry is bounded and does not alter
+  `WEATHER_MAX_RETRIES` (default 1). Only transport errors and HTTP 408, 500,
+  502, 503 and 504 are retried; HTTP 429 fails fast because retrying a rate
+  limit response consumes more quota. The retry is bounded and does not alter
   catalogue, opening-hours, allergen, diet or budget rules.
 - Weather failures now log the request ID, provider, HTTP status when present,
   exception type/message, timeout and retry budget. Secrets and request
@@ -36,7 +35,26 @@ Phase 11 results below. Phase 12 work and exact current evidence follow.
 | Recommendation integration and configuration tests | **38 passed, 0 failed** |
 | Ruff on changed backend and test files | **Passed** |
 | Direct outbound Open-Meteo probe from this sandbox | **Blocked locally**: socket permission error before provider response |
-| Render logs, deployed version/config comparison, Render smoke | **Blocked**: no Render URL/log access is present in the checkout |
+| Render logs and deployed configuration comparison | **Completed from supplied logs**: Open-Meteo 429; Render timeout 15 s and retry budget 2 |
+| Render smoke after this fix | **Pending deployment** |
+
+### Render evidence supplied (27 December 2026)
+
+- Render endpoint: `https://twiggy-genie-backend-hy6k.onrender.com`.
+- The supplied logs establish the actual exception: Open-Meteo returned
+  `429 Too Many Requests` twice, then the third attempt returned 429. Render
+  had `WEATHER_TIMEOUT_SECONDS=15` and `WEATHER_MAX_RETRIES=2`, overriding the
+  code defaults. The API intentionally returned HTTP 200 with the safe
+  `unavailable` recommendation payload.
+- Open-Meteo documents that 429 can represent quota or concurrency rejection,
+  including limits applied by shared hosting/provider IPs. The fix therefore
+  does not retry 429 in the same request; it preserves one bounded retry for
+  transport/408/5xx failures and records a short provider reason without
+  logging coordinates.
+- A live read-only smoke test reached `/health` with HTTP 200 and used the
+  eval-token contract successfully. The currently deployed service still
+  returned the expected safe fallback (`context=unavailable`) for weather,
+  confirming that the new code has not yet been deployed.
 
 ## Phase 12 local verification (26 December 2026)
 

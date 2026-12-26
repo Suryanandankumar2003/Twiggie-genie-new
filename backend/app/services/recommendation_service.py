@@ -32,7 +32,10 @@ from app.utils.time import to_ist, utc_now
 logger = logging.getLogger(__name__)
 
 _WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
-_TRANSIENT_WEATHER_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+# A 429 is a provider quota/concurrency decision, not a short transport
+# failure. Retrying it immediately consumes more quota and cannot improve the
+# user's response. 5xx/408 and transport failures get one bounded retry.
+_TRANSIENT_WEATHER_STATUS = frozenset({408, 500, 502, 503, 504})
 
 
 def _settings(user: User) -> dict:
@@ -217,6 +220,7 @@ def weather_recommendations(
         "timezone": "Asia/Kolkata",
     }
     response_status: int | None = None
+    provider_reason: str | None = None
     try:
         if http_client is None:
             with httpx2.Client(timeout=settings.weather_timeout_seconds) as client:
@@ -224,6 +228,7 @@ def weather_recommendations(
         else:
             response = _get_weather(http_client, params, settings)
         response_status = response.status_code
+        provider_reason = _weather_provider_reason(response)
         response.raise_for_status()
         current = response.json()["current"]
         temperature = float(current["temperature_2m"])
@@ -248,8 +253,8 @@ def weather_recommendations(
             extra={
                 "provider": settings.weather_provider,
                 "status_code": response_status,
+                "provider_reason": provider_reason,
                 "error_type": type(exc).__name__,
-                "error_message": str(exc)[:240],
                 "timeout_seconds": settings.weather_timeout_seconds,
                 "max_retries": settings.weather_max_retries,
             },
@@ -313,3 +318,12 @@ def _get_weather(
         )
         time.sleep(min(0.25 * (2**attempt), 1.0))
     raise RuntimeError("weather retry loop ended unexpectedly")
+
+
+def _weather_provider_reason(response: httpx2.Response) -> str | None:
+    """Extract only the provider's short reason, never its URL or body dump."""
+    try:
+        reason = response.json().get("reason")
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return str(reason)[:200] if reason is not None else None

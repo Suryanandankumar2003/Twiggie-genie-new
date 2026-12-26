@@ -200,3 +200,26 @@ def test_weather_retries_transient_provider_failure_and_normalizes_utc_time(
     assert calls == 2
     assert result.context == "cool"
     assert result.source == "Open-Meteo"
+
+
+def test_weather_does_not_retry_rate_limit_response(db_session: Session) -> None:
+    add_catalog(db_session)
+    user = add_user(db_session)
+    add_profile(db_session, user, diet=Diet.VEG, city=City.BENGALURU)
+    add_address(db_session, user, is_default=True)
+    settings = Settings(_env_file=None, weather_max_retries=2)
+    calls = 0
+
+    def provider(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        return httpx2.Response(429, json={"error": True, "reason": "daily limit exceeded"})
+
+    with httpx2.Client(transport=httpx2.MockTransport(provider)) as client:
+        result = weather_recommendations(
+            db_session, user, settings, datetime(2026, 12, 22, 7, 30, tzinfo=UTC), client
+        )
+
+    assert calls == 1
+    assert result.context == "unavailable"
+    assert result.source is None
