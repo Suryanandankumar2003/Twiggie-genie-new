@@ -615,6 +615,22 @@ POST /mcp ─ request id ─ CORS ─ bearer check (401) ─ SDK transport ─ _
 - **Definitions are code.** Names, descriptions and schemas are built once
   at import. No database text can reach them.
 
+### Per-user external MCP credentials (AI Integrations)
+
+The web app's AI Integrations page uses the signed-in JWT only to call the
+management endpoints. `mcp_access_tokens` stores one row per generated
+credential: owner id, SHA-256 token hash, short hint, UTC creation/expiry and
+optional UTC revocation time. The plaintext `tg_mcp_...` value is returned only
+from `POST /api/integrations/mcp/tokens`, then discarded by the server.
+
+At `/mcp`, `TwiggyTokenVerifier` accepts either the existing signed JWT path
+(including `/api/eval/token` compatibility) or the dedicated opaque-token path.
+The latter looks up the hash and checks expiry, revocation and active owner on
+every request. MCP tool execution repeats the same check before loading the
+user, so a token revoked between middleware and tool execution cannot operate.
+All queries include the authenticated owner id for list and revoke operations;
+an id belonging to another user is deliberately reported as not found.
+
 ## 2j. ✅ The ordering agent (Phase 8)
 
 ```
@@ -721,6 +737,21 @@ this is part of the deployed image. Method and results:
 
 `recommendation_service.py` reads real order snapshots owned by the authenticated user. Preference-memory settings (enabled and cleared-at) live in that user's existing `user_profiles.preferences` JSON. No new learned preference is copied into a safety profile. Recommendation candidates go back through catalogue services, which apply the current diet, allergens, city, budget and availability rules. Time suggestions use `Asia/Kolkata`; weather suggestions use the delivery address coordinates and a bounded, freshness-checked Open-Meteo response. Configure `WEATHER_PROVIDER=disabled` to turn off weather calls.
 
+Language is detected centrally by `app/agent/text.py` on every message before
+the orchestrator builds the model context. Devanagari selects Hindi, clear
+Latin Hindi words select Hinglish, and unambiguous English can switch the
+conversation back to English. Neutral acknowledgements and quantity-only
+messages retain `ConversationContext.language`, so an approval such as `yes`
+does not unexpectedly change the fixed safety message language. The detected
+language is inserted into the Groq prompt while dish names, prices, quantities
+and restaurant names remain tool/database facts.
+
+`Composer` has no language selector. Browser speech recognition uses the
+browser locale initially and the last recognized speech locale thereafter;
+the transcript is inserted into the editable text field and only the user's
+explicit Send action submits it. Browser speech support varies by device, so
+automatic multilingual recognition is not guaranteed.
+
 `order_stream.py` emits full order snapshots only when the append-only timeline grows. The stream endpoint first verifies order ownership and revalidates the bearer token during each poll. Event IDs are timeline lengths, so reconnecting with `Last-Event-ID` resumes after the last delivered status. The browser stores a cursor per stream and updates both the order timeline and Genie chat card.
 
 Hindi/Hinglish support is part of the existing Groq agent: `agent/text.py` detects language for fixed messages and the system prompt tells the configured model to answer in the user's language. The same manual MCP tool loop and server-side services remain in use, so language does not change permissions or checkout confirmation.
@@ -763,6 +794,10 @@ Group orders use `group_sessions`, `group_members` and `group_lines`. The invita
   comes only from that token: arguments cannot name one, and a session id
   header has no effect. Tokens and confirmation ids are never logged
   (tested with every library at DEBUG). Browser origins must be listed.
+- ✅ **Dedicated external MCP credentials.** Users generate opaque,
+  per-user, expiring tokens from the authenticated AI Integrations page. Only
+  a hash is stored, the raw secret is shown once, and revocation/expiry are
+  checked on every MCP request. JWT and evaluation-token compatibility remains.
 - ✅ **Consent is not claimed (Phase 7, D-057).** The server enforces the
   preview, the one-time id and the ₹2,000 step. It cannot verify that a
   human agreed, and says so to every client; asking is the client's duty.

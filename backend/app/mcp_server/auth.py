@@ -19,7 +19,7 @@ from mcp.server.context import ServerRequestContext
 from app.core.config import Settings
 from app.core.tokens import TokenError
 from app.db.session import session_scope
-from app.services.auth_service import user_from_token
+from app.services.mcp_access_service import user_from_mcp_token
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class TwiggyTokenVerifier:
     def _verify(self, token: str) -> AccessToken | None:
         try:
             with session_scope() as session:
-                user_id = str(user_from_token(session, token, self._settings).id)
+                user_id = str(user_from_mcp_token(session, token, self._settings).id)
         except TokenError as exc:
             # The reason is for our log only; the client just gets a 401.
             logger.info("MCP access token rejected", extra={"reason": exc.reason})

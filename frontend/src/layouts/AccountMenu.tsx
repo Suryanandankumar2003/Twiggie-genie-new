@@ -15,6 +15,7 @@ import type { Account } from '../types/account'
 
 const LINKS = [
   { label: 'Profile', to: '/profile' },
+  { label: 'AI Integrations', to: '/integrations' },
   { label: 'Delivery address', to: '/profile/address' },
   { label: 'Orders', to: '/orders' },
 ]

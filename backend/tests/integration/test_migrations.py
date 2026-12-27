@@ -47,6 +47,8 @@ EXPECTED_TABLES = {
     "group_sessions",
     "group_members",
     "group_lines",
+    # user-managed external MCP credentials
+    "mcp_access_tokens",
 }
 
 EXPECTED_TRIGGERS = {
@@ -109,7 +111,7 @@ def test_head_creates_every_model_table_and_the_triggers(test_database_url: str)
     try:
         assert _tables(engine) == set(Base.metadata.tables)  # models and migrations agree
         assert _tables(engine) == EXPECTED_TABLES
-        assert len(_tables(engine)) == 19
+        assert len(_tables(engine)) == 20
         assert _triggers(engine) >= EXPECTED_TRIGGERS
         assert is_at_head(engine)
         assert current_revision(engine) == head_revision()

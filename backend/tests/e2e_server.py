@@ -196,6 +196,7 @@ def build_app(database_url: str, port: int, origins: list[str]) -> FastAPI:
         log_level="WARNING",
         database_url=database_url,
         cors_origins=origins,
+        mcp_public_url=f"http://localhost:{port}/mcp",
         mcp_internal_url=f"http://127.0.0.1:{port}/mcp",
         # Every test signs up, and all of them come from one address.
         registrations_per_hour=10_000,

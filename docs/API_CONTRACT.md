@@ -119,6 +119,30 @@ belong to one user id.
 
 The token lives `EVAL_TOKEN_EXPIRE_MINUTES` (default 1440 = 24 h).
 
+## ✅ Authenticated AI integrations: dedicated MCP tokens
+
+Registered or evaluation users may manage tokens through these endpoints. The
+authenticated JWT identifies the owner; there is no user id in the request body
+or URL that can widen access.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/integrations/mcp/tokens` | Return the configured `server_url`, `authentication: "bearer_header"`, and this user's token metadata |
+| `POST /api/integrations/mcp/tokens` | Create one token; body is `{ "expires_in_days": 30 }`, allowed range 1–90 |
+| `DELETE /api/integrations/mcp/tokens/{token_id}` | Revoke one token owned by the caller; another user's id returns `404` |
+
+The create response includes the raw opaque token exactly once, for example
+`tg_mcp_<random secret>`. The database stores only a SHA-256 hash and a short
+display hint. List responses never include the raw secret. Every `/mcp`
+request checks the hash, owner account, revocation timestamp and expiry, so an
+expired or revoked token receives `401` before an MCP message is processed.
+Normal signed JWTs from `/api/auth/login`, `/api/auth/register` and the required
+`/api/eval/token` remain valid for `/mcp` for compatibility.
+
+The integration UI intentionally offers manual configuration only. OAuth,
+dynamic client registration and one-click connections are not implemented and
+are not advertised as successful.
+
 | Failure | Status | `code` |
 |---|---|---|
 | Unknown diet, city or allergen; bad budget; missing `diet`/`city`; unknown field | 422 | `validation_error` |

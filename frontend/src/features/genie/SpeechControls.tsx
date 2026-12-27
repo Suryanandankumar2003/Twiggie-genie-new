@@ -5,7 +5,7 @@ import IconButton from '@mui/material/IconButton'
 import Stack from '@mui/material/Stack'
 import { useEffect, useState } from 'react'
 
-import { speakable } from './speech'
+import { detectSpeechLocale, speakable } from './speech'
 
 export default function SpeechControls({ text }: { text: string }) {
   const [state, setState] = useState<'idle' | 'playing' | 'paused'>('idle')
@@ -28,8 +28,7 @@ export default function SpeechControls({ text }: { text: string }) {
     }
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
-    const hindi = /[\u0900-\u097f]/.test(text)
-    utterance.lang = hindi ? 'hi-IN' : 'en-IN'
+    utterance.lang = detectSpeechLocale(text)
     const voice = window.speechSynthesis.getVoices().find((item) => item.lang === utterance.lang)
     if (voice) utterance.voice = voice
     utterance.onend = () => setState('idle')

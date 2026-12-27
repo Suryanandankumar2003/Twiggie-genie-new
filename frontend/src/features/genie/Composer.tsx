@@ -2,11 +2,7 @@ import SendIcon from '@mui/icons-material/ArrowUpward'
 import MicIcon from '@mui/icons-material/MicOutlined'
 import StopIcon from '@mui/icons-material/StopOutlined'
 import Box from '@mui/material/Box'
-import FormControl from '@mui/material/FormControl'
 import IconButton from '@mui/material/IconButton'
-import InputLabel from '@mui/material/InputLabel'
-import MenuItem from '@mui/material/MenuItem'
-import Select from '@mui/material/Select'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
@@ -16,7 +12,6 @@ import {
   initialSpeechLocale,
   type BrowserRecognition,
   type SpeechLocale,
-  type SpeechPreference,
   recognitionClass,
 } from './speech'
 
@@ -40,7 +35,6 @@ export default function Composer({
   onSend,
 }: ComposerProps) {
   const [text, setText] = useState(initialText)
-  const [language, setLanguage] = useState<SpeechPreference>('auto')
   const [detectedLanguage, setDetectedLanguage] = useState<SpeechLocale>(() =>
     initialSpeechLocale(typeof navigator === 'undefined' ? 'en-IN' : navigator.language),
   )
@@ -61,15 +55,16 @@ export default function Composer({
     const Recognition = recognitionClass()
     if (!Recognition) return
     const instance = new Recognition()
-    const recognitionLanguage = language === 'auto' ? detectedLanguage : language
-    instance.lang = recognitionLanguage
+    // The browser API needs one locale per capture. Start with the browser's
+    // locale, then keep using the last recognized locale for the next capture.
+    instance.lang = detectedLanguage
     instance.continuous = false
     instance.interimResults = false
     instance.onresult = (event) => {
       const heard = event.results[0]?.[0]?.transcript?.trim()
       if (heard) {
         setText((current) => `${current}${current ? ' ' : ''}${heard}`.slice(0, MAX_LENGTH))
-        if (language === 'auto') setDetectedLanguage(detectSpeechLocale(heard))
+        setDetectedLanguage(detectSpeechLocale(heard))
       }
     }
     instance.onerror = (event) => {
@@ -154,42 +149,20 @@ export default function Composer({
           }}
         />
         {recognitionClass() ? (
-          <>
-            <FormControl size="small" sx={{ width: { xs: 78, sm: 104 }, flexShrink: 0 }}>
-              <InputLabel id="voice-language-label">Voice</InputLabel>
-              <Select
-                labelId="voice-language-label"
-                label="Voice"
-                title="Auto starts with your browser language and follows the recognized transcript."
-                value={language}
-                onChange={(event) => setLanguage(event.target.value as SpeechPreference)}
-                inputProps={{ 'aria-label': 'Voice language' }}
-                sx={{
-                  minHeight: 42,
-                  borderRadius: 3,
-                  '& .MuiSelect-select': { py: 1, px: { xs: 1, sm: 1.5 } },
-                }}
-              >
-                <MenuItem value="auto">Auto</MenuItem>
-                <MenuItem value="en-IN">English</MenuItem>
-                <MenuItem value="hi-IN">Hindi</MenuItem>
-              </Select>
-            </FormControl>
-            <IconButton
-              type="button"
-              aria-label={listening ? 'Stop microphone' : 'Use microphone'}
-              onClick={toggleMicrophone}
-              aria-pressed={listening}
-              sx={{
-                width: 42,
-                height: 42,
-                flexShrink: 0,
-                color: listening ? 'error.main' : 'text.secondary',
-              }}
-            >
-              {listening ? <StopIcon /> : <MicIcon />}
-            </IconButton>
-          </>
+          <IconButton
+            type="button"
+            aria-label={listening ? 'Stop microphone' : 'Use microphone'}
+            onClick={toggleMicrophone}
+            aria-pressed={listening}
+            sx={{
+              width: 42,
+              height: 42,
+              flexShrink: 0,
+              color: listening ? 'error.main' : 'text.secondary',
+            }}
+          >
+            {listening ? <StopIcon /> : <MicIcon />}
+          </IconButton>
         ) : null}
         <IconButton
           type="submit"

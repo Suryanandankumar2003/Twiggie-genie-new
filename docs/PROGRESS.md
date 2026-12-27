@@ -11,6 +11,49 @@ Phase 11 results below. Phase 12 work and exact current evidence follow.
 
 ## Weather production investigation (27 December 2026)
 
+## Automatic language detection and simplified Genie composer (27 December 2026)
+
+- Removed the manual Voice/Auto/English/Hindi selector from every `Composer`
+  instance. The text field now uses the freed space while microphone and send
+  controls remain responsive on mobile.
+- The existing backend detector now runs on every meaningful message, including
+  voice transcripts. Devanagari selects Hindi, clear Latin Hindi selects
+  Hinglish, clear English can switch back to English, and neutral replies such
+  as `yes`, `ok` and quantity-only messages retain the previous language.
+- Voice recognition starts with the browser locale and reuses the last detected
+  transcript locale for the next capture. Transcripts remain editable and are
+  never auto-submitted; browser speech API limitations remain visible through
+  the existing permission/error handling.
+- Verification: backend agent tests **122 passed**; frontend focused voice/chat
+  tests **19 passed**; full frontend Vitest **140 passed**; typecheck, build,
+  frontend lint and backend Ruff **passed**.
+
+## AI Integrations: per-user MCP credentials (27 December 2026)
+
+- Added `mcp_access_tokens` and an Alembic migration for hashed, opaque,
+  expiring and revocable per-user MCP tokens. Existing signed JWT and
+  `/api/eval/token` MCP authentication remains compatible.
+- Added authenticated token lifecycle endpoints under
+  `/api/integrations/mcp/tokens` and the `/integrations` React page. The page
+  shows the configured deployed MCP URL, one-time token reveal/copy, expiry and
+  revocation state, manual setup examples, and explicit no-one-click-OAuth
+  wording. Profile, homepage, account menu and desktop navigation link to it.
+- Added API isolation, expiry/revocation and real Streamable HTTP MCP tests,
+  plus a Playwright browser scenario for generate/copy/revoke.
+- Verification: focused backend MCP/migration/security suite **103 passed**;
+  Ruff **passed**; frontend Vitest **139 passed**; frontend typecheck and
+  production build **passed**; the new Playwright scenario passed in desktop,
+  tablet and phone projects. The local Playwright runner did not terminate its
+  web-server teardown cleanly after those passes and was stopped manually.
+
+- Added a real-data `wttr.in` fallback for deployments whose shared egress IP
+  is rate-limited by Open-Meteo. The fallback is validated by the same range
+  and freshness checks before it can influence suggestions, and can be disabled
+  with `WEATHER_FALLBACK_PROVIDER=disabled`.
+- Focused verification after the fallback: **8 recommendation tests passed**;
+  Ruff passed on all changed backend files. A redeploy is still required before
+  the live service can use this code.
+
 - The checked-out code was `a6cded9` before this fix; the supplied Render logs
   identify the deployed endpoint as
   `twiggy-genie-backend-hy6k.onrender.com`.

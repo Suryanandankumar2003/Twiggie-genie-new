@@ -10,7 +10,8 @@ _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 # Words that are clearly Hindi in Latin letters. "do" and "me" are left out:
 # they are English words too.
 _HINGLISH = frozenset(
-    "aap andar aur bhai bhej bhejo chahiye chaiye dijiye haan haanji hai hain hatao hatado hu hoon "
+    "aap andar aur bhai bhej bhejo chahiye chaiye dikhao dijiye haan haanji hai hain "
+    "hatao hatado hu hoon "
     "hun jaldi kaha kahan kam kar karo kardo karna karke khana kitna kitne ko koi kuch kya mangao "
     "mangwao mangwana mat mein mera mere meri mujhe nahi nahin nhi paisa rupaye sasta teekha theek "
     "thik thoda wala wali yaar".split()
@@ -58,11 +59,18 @@ def numbers(text: str) -> set[float]:
 
 
 def detect_language(text: str, previous: Language) -> Language:
-    """For the fixed messages only; the model follows the user's language itself.
-    A short neutral message ("2", "yes") keeps the conversation's language."""
+    """Detect the current meaningful message, preserving neutral confirmations.
+
+    This runs for every user turn, including voice transcripts. Devanagari is
+    Hindi; clear Latin Hindi words are Hinglish. Short acknowledgements and
+    quantity-only replies are ambiguous, so they retain the previous language.
+    """
     if _DEVANAGARI.search(text):
         return "hi"
     words = tokens(text)
     if any(w in _HINGLISH for w in words):
         return "hinglish"
-    return "en" if len(words) >= 3 else previous
+    neutral = {"ok", "okay", "yes", "yeah", "yep", "no", "nah", "sure", "please"}
+    if not words or (len(words) <= 2 and all(word in neutral or word.isdigit() for word in words)):
+        return previous
+    return "en"

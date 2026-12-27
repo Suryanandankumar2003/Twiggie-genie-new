@@ -29,6 +29,7 @@ export const routes: RouteObject[] = [
         element: <RequireAuth />,
         children: [
           { path: 'profile', lazy: lazy(() => import('./pages/ProfilePage')) },
+          { path: 'integrations', lazy: lazy(() => import('./pages/IntegrationsPage')) },
           { path: 'profile/address', lazy: lazy(() => import('./pages/AddressPage')) },
           { path: 'cart', lazy: lazy(() => import('./pages/CartPage')) },
           { path: 'checkout', lazy: lazy(() => import('./pages/CheckoutPage')) },

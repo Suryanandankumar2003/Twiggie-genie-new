@@ -57,7 +57,7 @@ from app.mcp_server.schemas import parse
 from app.mcp_server.tools import TOOLS, TOOLS_BY_NAME, ToolCall, ToolSpec
 from app.mcp_server.wording import SERVER_INSTRUCTIONS, for_mcp
 from app.schemas.errors import ErrorBody, ErrorResponse
-from app.services.auth_service import user_from_token
+from app.services.mcp_access_service import user_from_mcp_token
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +141,7 @@ def run_tool(
     try:
         parsed = parse(tool.input_model, arguments)
         with session_scope() as session:
-            user = user_from_token(session, token, settings)
+            user = user_from_mcp_token(session, token, settings)
             user_id = str(user.id)
             result = _success(tool.handler(ToolCall(session, user, settings, now), parsed))
     except TokenError as exc:  # logged out or disabled since the HTTP check

@@ -134,3 +134,7 @@ def test_language(message: str, language: str) -> None:
 
 def test_a_short_neutral_reply_keeps_the_language() -> None:
     assert detect_language("2", "hinglish") == "hinglish"
+    assert detect_language("yes", "hi") == "hi"
+    assert detect_language("ok", "hinglish") == "hinglish"
+    assert detect_language("order dosa", "hi") == "en"
+    assert detect_language("dosa dikhao", "en") == "hinglish"

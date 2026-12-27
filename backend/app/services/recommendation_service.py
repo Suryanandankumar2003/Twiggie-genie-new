@@ -32,6 +32,7 @@ from app.utils.time import to_ist, utc_now
 logger = logging.getLogger(__name__)
 
 _WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+_WTTR_URL = "https://wttr.in"
 # A 429 is a provider quota/concurrency decision, not a short transport
 # failure. Retrying it immediately consumes more quota and cannot improve the
 # user's response. 5xx/408 and transport failures get one bounded retry.
@@ -224,16 +225,13 @@ def weather_recommendations(
     try:
         if http_client is None:
             with httpx2.Client(timeout=settings.weather_timeout_seconds) as client:
-                response = _get_weather(client, params, settings)
+                temperature, rain, observed, source = _fetch_weather(
+                    client, params, address.lat, address.lng, settings, now
+                )
         else:
-            response = _get_weather(http_client, params, settings)
-        response_status = response.status_code
-        provider_reason = _weather_provider_reason(response)
-        response.raise_for_status()
-        current = response.json()["current"]
-        temperature = float(current["temperature_2m"])
-        rain = float(current["precipitation"])
-        observed = str(current["time"])
+            temperature, rain, observed, source = _fetch_weather(
+                http_client, params, address.lat, address.lng, settings, now
+            )
         if not (-50 <= temperature <= 60 and 0 <= rain <= 500):
             raise ValueError("Invalid weather values")
         observed_time = datetime.fromisoformat(observed)
@@ -285,10 +283,49 @@ def weather_recommendations(
     return ContextRecommendationsOut(
         context=context,
         observed_at=observed,
-        source="Open-Meteo",
+        source=source,
         items=items,
         message=None if items else "No safe matching dishes are available right now.",
     )
+
+
+def _fetch_weather(
+    client: httpx2.Client,
+    params: dict[str, object],
+    latitude: float,
+    longitude: float,
+    settings: Settings,
+    now: datetime,
+) -> tuple[float, float, str, str]:
+    """Fetch real conditions, falling back when Open-Meteo rate-limits us."""
+    try:
+        response = _get_weather(client, params, settings)
+        response.raise_for_status()
+        current = response.json()["current"]
+        return (
+            float(current["temperature_2m"]),
+            float(current["precipitation"]),
+            str(current["time"]),
+            "Open-Meteo",
+        )
+    except (httpx2.HTTPError, KeyError, ValueError, TypeError, IndexError):
+        if settings.weather_fallback_provider != "wttr_in":
+            raise
+        response = client.get(
+            f"{_WTTR_URL}/{latitude},{longitude}",
+            params={"format": "j1"},
+        )
+        response.raise_for_status()
+        current = response.json()["current_condition"][0]
+        observed = datetime.strptime(
+            str(current["localObsDateTime"]), "%Y-%m-%d %I:%M %p"
+        ).replace(tzinfo=to_ist(now).tzinfo)
+        return (
+            float(current["temp_C"]),
+            float(current["precipMM"]),
+            observed.isoformat(),
+            "wttr.in",
+        )
 
 
 def _get_weather(

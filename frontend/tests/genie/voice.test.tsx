@@ -24,7 +24,7 @@ describe('browser voice', () => {
     vi.stubGlobal('SpeechRecognition', Recognition)
     const send = vi.fn()
     render(<Composer label="Ask" waiting={false} onSend={send} />)
-    expect(screen.getByRole('combobox', { name: 'Voice' })).toHaveTextContent('Auto')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Use microphone' }))
     expect(instances).toHaveLength(1)
     expect(instances[0].lang).toBe('en-IN')
@@ -77,5 +77,24 @@ describe('browser voice', () => {
     expect(detectSpeechLocale('Bhai kuch spicy suggest karo')).toBe('hi-IN')
     expect(detectSpeechLocale('Mera order kahan hai')).toBe('hi-IN')
     expect(detectSpeechLocale('Suggest a spicy dosa')).toBe('en-IN')
+  })
+
+  it('does not expose manual language choices and keeps voice text editable', () => {
+    vi.stubGlobal('SpeechRecognition', class Recognition {
+      lang = ''
+      continuous = false
+      interimResults = false
+      onresult = null
+      onerror = null
+      onend = null
+      start() {}
+      stop() {}
+    })
+    render(<Composer label="Ask" waiting={false} onSend={vi.fn()} />)
+    expect(screen.queryByText('English')).not.toBeInTheDocument()
+    expect(screen.queryByText('Hindi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Auto')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use microphone' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 })

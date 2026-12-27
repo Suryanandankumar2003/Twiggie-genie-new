@@ -95,6 +95,7 @@ export default function RootLayout() {
             <TopLink to="/restaurants">Restaurants</TopLink>
             <TopLink to="/genie">Genie</TopLink>
             {user ? <TopLink to="/orders">Orders</TopLink> : null}
+            {user ? <TopLink to="/integrations">AI Integrations</TopLink> : null}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto' }}>
             <ColorModeButton />

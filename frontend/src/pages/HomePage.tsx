@@ -100,9 +100,14 @@ export default function HomePage() {
               Browse restaurants
             </Button>
             {user ? (
-              <Button component={RouterLink} to="/groups/new" color="inherit">
-                Start a group order
-              </Button>
+              <>
+                <Button component={RouterLink} to="/groups/new" color="inherit">
+                  Start a group order
+                </Button>
+                <Button component={RouterLink} to="/integrations" color="inherit">
+                  Connect AI assistant
+                </Button>
+              </>
             ) : (
               <Typography sx={{ alignSelf: 'center', ml: 0.5 }}>
                 Or browse the menus yourself.

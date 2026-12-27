@@ -14,8 +14,7 @@ export interface BrowserRecognition {
   stop(): void
 }
 
-export type SpeechPreference = 'auto' | 'en-IN' | 'hi-IN'
-export type SpeechLocale = Exclude<SpeechPreference, 'auto'>
+export type SpeechLocale = 'en-IN' | 'hi-IN'
 
 interface SpeechWindow extends Window {
   SpeechRecognition?: new () => BrowserRecognition
@@ -28,7 +27,7 @@ export function recognitionClass(): (new () => BrowserRecognition) | undefined {
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition
 }
 
-/** Start in the browser's locale; refine Auto after hearing the first transcript. */
+/** Start in the browser's locale; later captures reuse the last recognized locale. */
 export function initialSpeechLocale(browserLocale: string): SpeechLocale {
   return browserLocale.toLowerCase().startsWith('hi') ? 'hi-IN' : 'en-IN'
 }

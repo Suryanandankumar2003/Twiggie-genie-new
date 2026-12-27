@@ -132,6 +132,9 @@ class Settings(BaseSettings):
     # Optional live weather suggestions. Open-Meteo's free endpoint needs no key
     # for non-commercial use; disable it when that licence does not apply.
     weather_provider: Literal["disabled", "open_meteo"] = "open_meteo"
+    # Open-Meteo can rate-limit shared cloud egress IPs. wttr.in is used only
+    # as a real-data fallback; disabling it preserves the old fail-closed mode.
+    weather_fallback_provider: Literal["disabled", "wttr_in"] = "wttr_in"
     # Outbound weather calls are deliberately short and bounded. A single
     # retry helps with a sleeping/temporarily busy provider without turning a
     # recommendation request into a long-running request.

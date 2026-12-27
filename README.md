@@ -52,14 +52,14 @@ simulated: no payment is taken and no real food is bought.
 | Preference memory | Learns frequent dishes and cuisines from completed non-cancelled orders. It is private to the signed-in user and can be switched off or cleared. Past orders never authorize a new cart or order. |
 | Recommendations | Past-order, time-of-day and weather suggestions use the live catalogue, current profile rules, city, restaurant hours and payable-price limits. Reasons are shown with suggestions. |
 | Live tracking | Order pages and the Genie chat receive authenticated SSE status updates and reconnect from the last timeline event. |
-| Hinglish | The same Groq agent handles Hindi, English and mixed-language requests; existing tool, profile and checkout safeguards still decide what can happen. |
-| Voice | Browser speech recognition (English/Hindi where the browser supports it) fills editable chat text. Browser speech synthesis has play, pause and stop controls. Text chat remains available. |
+| Hinglish | The same Groq agent automatically detects English, Hindi and mixed-language messages on every turn; short confirmations keep the prior language. Existing tool, profile and checkout safeguards still decide what can happen. |
+| Voice | Browser speech recognition starts from the browser locale and follows the last recognized locale where supported. It fills editable chat text and never auto-submits. Browser speech synthesis has play, pause and stop controls. Text chat remains available. |
 | Group ordering | Expiring invitation links let authenticated participants contribute safe items. Each item's contributor and the owner are rechecked, the group budget is enforced, and only the owner can approve checkout. |
 | Weather | Optional Open-Meteo live conditions, using the signed-in user's delivery coordinates. Weather failure returns an unavailable message; no weather data is invented. |
 | Delivery address | Choose **Use my location** or **Pick on map** to suggest a street, area and PIN. Review the suggestion and add the house or flat number before saving. |
 | Homepage discovery | A thali with a mixed-food center and up to eight linked cuisine photo plates, followed by restaurant and dish picks. Restaurant cards open the menu; dish cards open that menu filtered to the selected item. Personal and time-based recommendations appear underneath for signed-in users. Photos are representative and do not claim to show a particular restaurant's storefront. |
 
-Voice availability depends on the browser and its installed voices. Weather suggestions default to Open-Meteo and can be disabled with `WEATHER_PROVIDER=disabled`.
+Voice availability depends on the browser and its installed voices. Weather suggestions default to Open-Meteo with a real-data `wttr.in` fallback for shared-host rate limits; set `WEATHER_PROVIDER=disabled` or `WEATHER_FALLBACK_PROVIDER=disabled` to turn them off.
 
 Address lookup sends a copy of the selected coordinates rounded to four decimal
 places to [Photon](https://github.com/komoot/photon#demo-server). Its demo
@@ -316,6 +316,18 @@ development session, so the Compose stack and image builds have not been run.
 </details>
 
 ## Connect your own AI client (MCP)
+
+Signed-in users can open **Profile → AI Integrations** (or the homepage's
+**Connect AI assistant** link) to manage dedicated MCP credentials. The page
+shows the deployed server URL, creates a token for 7, 30 or 90 days, shows the
+secret only once with a Copy button, and revokes old tokens. The token is an
+opaque Bearer credential beginning with `tg_mcp_`; only its SHA-256 hash is
+stored. Setup is manual: Twiggy does not claim one-click OAuth or dynamic
+client registration.
+
+The page provides examples for Claude, Codex, Cursor, VS Code and other clients
+that support Streamable HTTP plus an `Authorization: Bearer ...` header. Keep
+the token in the client's private configuration and never commit it.
 
 Get a token. The endpoint for evaluations creates a new user with the profile you
 send; a normal login works as well.
