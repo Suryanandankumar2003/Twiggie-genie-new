@@ -1,3 +1,4 @@
+import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
@@ -23,6 +24,9 @@ export default function RegisterPage() {
   const { user, register } = useAuth()
   const returnPath = useReturnPath()
   const { state } = useLocation()
+  const demoTransition = Boolean(
+    state && typeof state === 'object' && 'demoTransition' in state && state.demoTransition,
+  )
   const [account, setAccount] = useState({ name: '', email: '', password: '', city: '' })
   const [preferences, setPreferences] = useState(NO_PREFERENCES)
   const { busy, error, submit } = useSubmit(() =>
@@ -58,6 +62,12 @@ export default function RegisterPage() {
         </>
       }
     >
+      {demoTransition ? (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          You are creating a permanent account. Demo preferences, conversations and order history
+          are temporary and will not be transferred or saved.
+        </Alert>
+      ) : null}
       <Stack component="form" spacing={2.5} onSubmit={onSubmit}>
         <TextField
           required

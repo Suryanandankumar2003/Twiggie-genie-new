@@ -31,7 +31,7 @@ from typing import Any, Literal
 import anyio
 import anyio.to_thread
 
-from app.agent import claims, prompts, tools
+from app.agent import claims, demo, prompts, tools
 from app.agent.approval import Reply, classify_reply
 from app.agent.checkout import (
     AWAITING,
@@ -154,6 +154,12 @@ class AgentTurn:
         self._context.language = detect_language(message, self._context.language)
         await self._run(self._handle_message)
 
+    async def run_demo_message(self, message: str) -> None:
+        """Run the deterministic demo path; this method never receives an LLM."""
+        self._message = message
+        self._context.language = detect_language(message, self._context.language)
+        await self._run(self._handle_demo_message)
+
     async def run_confirmation(self, action: ConfirmationActionIn) -> None:
         await self._run(lambda: self._handle_action(action))
 
@@ -263,6 +269,195 @@ class AgentTurn:
             await self._repeat(refused)
         else:
             await self._understand()
+
+    async def _handle_demo_message(self) -> None:
+        """Understand common demo requests with code and real commerce tools."""
+        await self._read_cart()
+        pending = self._checkout.pending
+        asked = pending is not None and pending.question_open and self._checkout.state in AWAITING
+        reply = classify_reply(self._message, pending.total) if asked and pending else Reply.OTHER
+        stale = await self._drop_stale_approval()
+        if reply is Reply.DECLINE:
+            await self._decline()
+            return
+        if reply is Reply.APPROVE and not stale:
+            await self._approve()
+            return
+        if reply is Reply.APPROVE and stale:
+            await self._say(prompts.say(stale, self._context.language))
+            await self._preview_again()
+            return
+        if asked and pending:
+            pending.question_open = False
+
+        from app.agent.constraints import read_limits
+
+        await self._use_limits(read_limits(self._message, self._context.limits))
+        message = demo.normalize(self._message)
+        if any(word in message for word in ("track", "status", "where is my order")):
+            reference = self._context.last_order_reference
+            if reference:
+                await self._demo_call("track_order", {"order_reference": reference})
+            else:
+                await self._demo_call("list_orders", {})
+            return
+        if "cancel" in message and "order" in message:
+            reference = self._context.last_order_reference
+            if reference:
+                await self._demo_call("cancel_order", {"order_reference": reference})
+            else:
+                await self._say(demo.say("cart_empty", self._context.language))
+            return
+        if any(
+            word in message for word in ("show cart", "view cart", "my cart", "cart dikhao", "कार्ट")
+        ):
+            await self._demo_call("view_cart", {})
+            return
+        if any(
+            word in message for word in ("preview", "place my order", "place the order", "checkout")
+        ):
+            await self._demo_call("preview_order", {})
+            return
+        if any(
+            word in message
+            for word in ("make it two", "make it 2", "quantity two", "do kar", "दो कर")
+        ):
+            if self._cart["items"]:
+                await self._demo_call(
+                    "update_cart_item", {"item_id": self._cart["items"][0]["id"], "quantity": 2}
+                )
+            else:
+                await self._say(demo.say("cart_empty", self._context.language))
+            return
+        if any(word in message for word in ("reduce", "decrease", "less quantity", "kam kar")):
+            if self._cart["items"]:
+                await self._demo_call(
+                    "update_cart_item", {"item_id": self._cart["items"][0]["id"], "delta": -1}
+                )
+            else:
+                await self._say(demo.say("cart_empty", self._context.language))
+            return
+        if any(word in message for word in ("remove", "delete", "hatao")) and self._cart["items"]:
+            await self._demo_call("remove_cart_item", {"item_id": self._cart["items"][0]["id"]})
+            return
+        if any(
+            word in message for word in ("add the first", "add first", "first one", "pehli", "पहली")
+        ):
+            if self._context.shown_dishes:
+                dish = self._context.shown_dishes[0]
+                await self._demo_call("add_to_cart", {"dish_id": dish["id"], "quantity": 1})
+            else:
+                await self._say(demo.say("ambiguous", self._context.language))
+            return
+        if "swap" in message or "replace" in message or "less spicy" in message:
+            await self._demo_search(message, min_spice=0, max_spice=2)
+            if self._cart["items"] and self._context.shown_dishes:
+                await self._demo_call(
+                    "update_cart_item",
+                    {
+                        "item_id": self._cart["items"][0]["id"],
+                        "dish_id": self._context.shown_dishes[0]["id"],
+                    },
+                )
+            return
+        if any(
+            word in message
+            for word in (
+                "find",
+                "search",
+                "recommend",
+                "suggest",
+                "want",
+                "spicy",
+                "vegetarian",
+                "jain",
+                "nonveg",
+                "dish",
+                "food",
+                "menu",
+                "cuisine",
+                "under",
+                "below",
+                "peanut",
+                "shellfish",
+                "within",
+                "arriv",
+            )
+        ):
+            await self._demo_search(message)
+            return
+        await self._say(demo.say(demo.UNSUPPORTED, self._context.language))
+
+    async def _demo_search(self, message: str, **extra: Any) -> None:
+        normalized = demo.normalize(message)
+        arguments: dict[str, Any] = {"limit": 5, "dishes_per_restaurant": 3, **extra}
+        query = demo.clean_query(message)
+        if query:
+            arguments["query"] = query
+        if "spicy" in normalized or "teekha" in normalized or "तीखा" in message:
+            arguments["min_spice"] = 3
+        if "jain" in normalized or "जैन" in message:
+            arguments["jain_only"] = True
+        if "nonveg" in normalized or "non vegetarian" in normalized:
+            arguments["veg_type"] = "nonveg"
+        if "peanut" in normalized or "मूंगफली" in message:
+            arguments["exclude_allergens"] = ["peanut"]
+        if "shellfish" in normalized:
+            arguments.setdefault("exclude_allergens", []).append("shellfish")
+        max_total = demo.budget(message)
+        if max_total is not None:
+            arguments["max_total"] = max_total
+        max_eta = demo.eta(message)
+        if max_eta is not None:
+            arguments["max_eta_minutes"] = max_eta
+        await self._demo_call("search_restaurants", arguments)
+
+    async def _demo_call(self, name: str, arguments: dict[str, Any]) -> None:
+        response = await self._run_call(
+            ToolCall(f"demo-{self._tool_calls + 1}", name, arguments), "demo", {}
+        )
+        if response.get("error"):
+            return
+        if name == "search_restaurants":
+            if not response.get("result", {}).get("restaurants"):
+                await self._say(demo.say("no_results", self._context.language))
+                return
+            dishes = self._context.shown_dishes[:5]
+            if not dishes:
+                await self._say(demo.say("no_results", self._context.language))
+                return
+            lines = [
+                f"{d['name']} at {d['restaurant']} — ₹{d['price']:,.0f}, ETA {d['eta_minutes']} min"
+                for d in dishes
+            ]
+            await self._say(
+                demo.say("results", self._context.language, lines="\n".join(lines))
+            )
+        elif name == "view_cart":
+            await self._say(demo.say("cart", self._context.language))
+        elif name == "add_to_cart":
+            dish = next(
+                (d for d in self._context.shown_dishes if d["id"] == arguments.get("dish_id")), None
+            )
+            await self._say(
+                demo.say("added", self._context.language, name=dish["name"] if dish else "the dish")
+            )
+        elif name == "preview_order":
+            await self._say(demo.say("preview", self._context.language))
+        elif name in {
+            "track_order",
+            "list_orders",
+            "cancel_order",
+            "update_cart_item",
+            "remove_cart_item",
+        }:
+            await self._say(
+                demo.say(
+                    "operation",
+                    self._context.language,
+                    detail=tools.summary(name, response.get("result", {})),
+                )
+            )
 
     async def _handle_action(self, action: ConfirmationActionIn) -> None:
         await self._read_cart()

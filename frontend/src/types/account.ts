@@ -5,6 +5,7 @@ export type Diet = 'veg' | 'jain' | 'eggetarian' | 'nonveg'
 export interface Account {
   id: string
   account_type: 'registered' | 'eval'
+  is_demo: boolean
   email: string | null
   name: string | null
   created_at: string

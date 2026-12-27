@@ -15,6 +15,16 @@ export function login(input: LoginInput): Promise<TokenResponse> {
   return apiRequest('/api/auth/login', { method: 'POST', body: input, token: null })
 }
 
+export type DemoProfileId = 'vegetarian' | 'jain' | 'nonvegetarian'
+
+export function demoLogin(profileId: DemoProfileId): Promise<TokenResponse> {
+  return apiRequest('/api/auth/demo-login', {
+    method: 'POST',
+    body: { profile_id: profileId },
+    token: null,
+  })
+}
+
 export function changePassword(input: ChangePasswordInput): Promise<TokenResponse> {
   return apiRequest('/api/auth/change-password', { method: 'POST', body: input })
 }

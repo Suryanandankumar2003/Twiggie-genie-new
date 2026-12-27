@@ -10,12 +10,13 @@ from app.api.deps import AppSettings, ClientIp, CurrentUser, DbSession, Limiters
 from app.schemas.auth import (
     AccountOut,
     ChangePasswordRequest,
+    DemoLoginRequest,
     LoginRequest,
     RegisterRequest,
     TokenResponse,
 )
 from app.schemas.errors import ErrorResponse
-from app.services import auth_service
+from app.services import auth_service, demo_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -58,6 +59,25 @@ def login(
 ) -> TokenResponse:
     """Exchange email and password for an access token."""
     return auth_service.login(db, body.email, body.password, settings, limiters, client_ip)
+
+
+@router.post(
+    "/demo-login",
+    responses={
+        422: {"model": ErrorResponse, "description": "Invalid demo profile"},
+        429: {"model": ErrorResponse, "description": "Too many demo logins"},
+        503: {"model": ErrorResponse, "description": "Restaurant catalogue not loaded"},
+    },
+)
+def demo_login(
+    body: DemoLoginRequest,
+    db: DbSession,
+    settings: AppSettings,
+    limiters: Limiters,
+    client_ip: ClientIp,
+) -> TokenResponse:
+    """Create a new isolated demo user and return the normal JWT response."""
+    return demo_service.create_demo_user_token(db, body, settings, limiters, client_ip)
 
 
 @router.post(

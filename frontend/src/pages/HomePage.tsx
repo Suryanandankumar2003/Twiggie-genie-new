@@ -16,6 +16,7 @@ import ActiveOrder from '../features/home/ActiveOrder'
 import CuisineThali from '../features/home/CuisineThali'
 import ContextSuggestions from '../features/home/ContextSuggestions'
 import HomePicks from '../features/home/HomePicks'
+import PublicAccountChoices from '../features/home/PublicAccountChoices'
 import Recommendations from '../features/home/Recommendations'
 import BackendStatusCard from '../features/system-status/BackendStatusCard'
 import { useSubmit } from '../hooks/useSubmit'
@@ -25,7 +26,7 @@ import { formatInr } from '../utils/format'
 const HIGH_VALUE_ORDER_LIMIT_INR = 2000
 
 export default function HomePage() {
-  const { user } = useAuth()
+  const { user, demoLogin, logout } = useAuth()
   const { start } = useGenie()
   const navigate = useNavigate()
   const { busy, error, submit } = useSubmit(async (message: string) => {
@@ -37,6 +38,11 @@ export default function HomePage() {
       const from = { pathname: '/genie', search: `?ask=${encodeURIComponent(message)}`, hash: '' }
       await navigate('/login', { state: { from } })
     }
+  })
+  const demo = useSubmit((profileId: Parameters<typeof demoLogin>[0]) => demoLogin(profileId))
+  const registration = useSubmit(async () => {
+    await logout()
+    await navigate('/register', { state: { demoTransition: true } })
   })
 
   return (
@@ -117,6 +123,32 @@ export default function HomePage() {
         </div>
         <CuisineThali />
       </Box>
+
+      {user ? (
+        user.is_demo ? (
+          <Alert
+            severity="info"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                loading={registration.busy}
+                onClick={() => void registration.submit()}
+              >
+                Create My Account
+              </Button>
+            }
+          >
+            Enjoying Twiggy Genie? Create your own account for a personalized experience.
+          </Alert>
+        ) : null
+      ) : (
+        <PublicAccountChoices
+          busy={demo.busy}
+          error={demo.error ? errorMessage(demo.error) : null}
+          onDemoSelect={(profileId) => void demo.submit(profileId)}
+        />
+      )}
 
       <HomePicks />
 

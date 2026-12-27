@@ -10,7 +10,12 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.domain.geography import CITY_RADIUS_KM, City, haversine_km
 from app.schemas.fields import reject_control_characters
-from app.schemas.profile import AddressLookupIn, AddressSuggestion
+from app.schemas.profile import (
+    AddressLookupIn,
+    AddressSearchIn,
+    AddressSearchResult,
+    AddressSuggestion,
+)
 from app.services.catalog_service import list_cities
 
 _RADIUS_KM = 0.15
@@ -53,6 +58,23 @@ def _photon(pin: AddressLookupIn) -> object:
         for chunk in response.iter_bytes():
             if len(data) + len(chunk) > _MAX_BYTES:
                 raise ValueError("Oversized lookup response")
+            data.extend(chunk)
+        return json.loads(data)
+
+
+def _photon_search(query: str, city: City | None) -> object:
+    params = {"q": query, "limit": 5, "lang": "en", "countrycode": "IN"}
+    if city is not None:
+        params["q"] = f"{query}, {city.value}"
+    with (
+        httpx2.Client(timeout=6) as client,
+        client.stream("GET", "https://photon.komoot.io/api/", params=params) as response,
+    ):
+        response.raise_for_status()
+        data = bytearray()
+        for chunk in response.iter_bytes():
+            if len(data) + len(chunk) > _MAX_BYTES:
+                raise ValueError("Oversized search response")
             data.extend(chunk)
         return json.loads(data)
 
@@ -116,3 +138,53 @@ def suggest(db: Session, pin: AddressLookupIn, settings: Settings) -> AddressSug
             # Provider failures must not prevent the user from entering their address.
             pass
     return AddressSuggestion(city=city)
+
+
+def search(db: Session, body: AddressSearchIn, settings: Settings) -> list[AddressSearchResult]:
+    """Search Photon, then apply Twiggy's own service-area check to every result."""
+    if settings.address_lookup_provider != "photon":
+        return []
+    try:
+        data = _photon_search(body.query.strip(), body.city)
+    except (httpx2.HTTPError, ValueError, RecursionError):
+        return []
+    features = data.get("features") if isinstance(data, dict) else None
+    if not isinstance(features, list):
+        return []
+    results: list[AddressSearchResult] = []
+    seen: set[tuple[float, float]] = set()
+    for feature in features[:5]:
+        if not isinstance(feature, dict):
+            continue
+        geometry = feature.get("geometry")
+        props = feature.get("properties")
+        coords = geometry.get("coordinates") if isinstance(geometry, dict) else None
+        if not isinstance(coords, list) or len(coords) != 2 or not isinstance(props, dict):
+            continue
+        try:
+            pin = AddressLookupIn(lng=coords[0], lat=coords[1])
+            city = _delivery_city(db, pin)
+        except (ValueError, AppError):
+            continue
+        if body.city is not None and city != body.city:
+            continue
+        key = (round(pin.lat, 5), round(pin.lng, 5))
+        if key in seen:
+            continue
+        seen.add(key)
+        street = _text(props.get("street")) or _text(props.get("name"))
+        area = _text(props.get("locality")) or _text(props.get("district"))
+        postcode = _text(props.get("postcode"))
+        if postcode and not re.fullmatch(r"[1-9][0-9]{5}", postcode):
+            postcode = None
+        results.append(
+            AddressSearchResult(
+                city=city,
+                line1=street,
+                line2=area,
+                pincode=postcode,
+                lat=pin.lat,
+                lng=pin.lng,
+            )
+        )
+    return results

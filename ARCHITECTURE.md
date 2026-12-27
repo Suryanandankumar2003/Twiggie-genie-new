@@ -441,6 +441,7 @@ backend/scripts/seed_database.py   (one transaction; --dry-run rolls back)
 |---|---|---|
 | `POST /api/auth/register` | `auth_service.register_user` | Argon2id hash, profile, optional address; `409` on a duplicate (also caught at the database) |
 | `POST /api/auth/login` | `auth_service.login` | Same answer and similar timing for "no such email" and "wrong password"; rate limited; upgrades old hashes |
+| `POST /api/auth/demo-login` | `demo_service.create_demo_user_token` | Server-owned profile selection; creates a fresh passwordless isolated demo user and returns the normal JWT response |
 | `GET /api/auth/me` | `auth_service.account_out` | The token's account |
 | `POST /api/auth/logout` | `auth_service.logout` | `token_version += 1`, which revokes every token of the user |
 | `GET/PATCH /api/profile` | `profile_service` | Diet, allergens, city, budget, one default address |
@@ -458,6 +459,33 @@ Main modules:
 - `app/services/profile_service.py`: city must have restaurants in the
   database; the reference point (P05) is computed from them; addresses must
   lie within 40 km.
+
+Demo login keeps `account_type=eval` for compatibility with the existing JWT
+expiry policy and evaluation isolation, and adds `users.is_demo` for the UI
+marker and retention policy. It never accepts email, password, user id, or
+profile fields from the client. The only client-controlled value is one of
+three literal profile ids; all profile values are server-defined. Every
+successful request creates a new UUID user, so carts, conversations, orders
+and MCP credentials cannot be shared between visitors.
+
+### Demo and live Genie execution modes
+
+The `/api/agent` route selects the execution mode from the authenticated
+`users.is_demo` value, never from a frontend flag. Registered users continue
+through `AgentTurn.run_message`, the existing Groq-backed orchestrator and its
+normal MCP tool gateway. Demo users go through `AgentTurn.run_demo_message`.
+That path uses fixed multilingual response templates and conservative keyword
+matching, then calls the same authenticated MCP-backed commerce operations for
+real catalog results, cart changes, previews, tracking and simulated orders.
+It does not receive an LLM object and cannot fall back to Groq for unsupported
+requests. Unsupported input receives an honest supported-scenarios response.
+
+The shared checkout state machine remains in force in demo mode: confirmation
+IDs are generated and checked by the order service, high-value orders require
+the second approval, and diet, allergen, budget, city, availability and opening
+hours are enforced by the services. Demo responses label the experience as
+simulated; database-derived dish names, prices, carts and order references are
+not fabricated.
 
 Schema additions (migration `82750b543ae4`): `users.token_version` and
 `user_profiles.untracked_allergens`. Decisions: D-030 to D-036.

@@ -3,6 +3,7 @@ import HistoryIcon from '@mui/icons-material/History'
 import CartIcon from '@mui/icons-material/ShoppingBagOutlined'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
 import Skeleton from '@mui/material/Skeleton'
 import Stack from '@mui/material/Stack'
@@ -13,6 +14,7 @@ import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'rea
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
 import { useCart } from '../context/cart'
+import { useAuth } from '../context/auth'
 import { useGenie } from '../context/genie'
 import CartPanel from '../features/cart/CartPanel'
 import ChatLog from '../features/genie/ChatLog'
@@ -26,6 +28,7 @@ import { formatInr } from '../utils/format'
 
 /** Earlier chats, the conversation, and the live cart. The side parts become drawers. */
 export default function GeniePage() {
+  const { user } = useAuth()
   const { conversationId } = useParams()
   const { cart } = useCart()
   const [drawer, setDrawer] = useState<'chats' | 'cart' | null>(null)
@@ -72,6 +75,7 @@ export default function GeniePage() {
       </Box>
 
       <Box sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        {user?.is_demo ? <DemoModeNotice /> : null}
         <Stack
           direction="row"
           spacing={1}
@@ -134,6 +138,39 @@ export default function GeniePage() {
           </Button>
         </Box>
       </Drawer>
+    </Box>
+  )
+}
+
+function DemoModeNotice() {
+  const { logout } = useAuth()
+  const navigate = useNavigate()
+  const { busy, submit } = useSubmit(async () => {
+    await logout()
+    await navigate('/register', { state: { demoTransition: true } })
+  })
+
+  return (
+    <Box
+      sx={{
+        px: { xs: 2, sm: 3 },
+        py: 1,
+        bgcolor: 'secondary.light',
+        color: 'secondary.contrastText',
+        borderBottom: 1,
+        borderColor: 'divider',
+      }}
+    >
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+        <Chip label="Demo Mode" size="small" color="secondary" />
+        <Typography variant="body2" sx={{ flexGrow: 1 }}>
+          You are exploring a simulated Genie experience using predefined responses. Register to
+          experience our live AI assistant.
+        </Typography>
+        <Button size="small" color="inherit" loading={busy} onClick={() => void submit()}>
+          Create Account
+        </Button>
+      </Stack>
     </Box>
   )
 }

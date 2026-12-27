@@ -153,6 +153,10 @@ class _TurnStarter:
         self.llm = llm
         self._token = credentials.credentials if credentials else ""
 
+    @property
+    def is_demo(self) -> bool:
+        return self._user.is_demo
+
     async def stream(
         self,
         conversation_id: uuid.UUID,
@@ -229,9 +233,14 @@ async def send_message(
     conversation_id: uuid.UUID, body: SendMessageIn, turn: Turn
 ) -> StreamingResponse:
     """Say something to Twiggy. The reply is a stream of events."""
-    if turn.llm is None:
+    if turn.llm is None and not turn.is_demo:
         raise AgentNotConfiguredError()
-    return await turn.stream(conversation_id, body.message, lambda t: t.run_message(body.message))
+    runner = (
+        (lambda t: t.run_demo_message(body.message))
+        if turn.is_demo
+        else (lambda t: t.run_message(body.message))
+    )
+    return await turn.stream(conversation_id, body.message, runner)
 
 
 @router.post(

@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     registrations_per_hour: int = Field(default=20, ge=1, le=100_000)
     # Generous on purpose: an official evaluation run needs about 40 tokens.
     eval_tokens_per_minute: int = Field(default=120, ge=1, le=100_000)
+    demo_logins_per_minute: int = Field(default=10, ge=1, le=1_000)
+    demo_retention_hours: int = Field(default=24, ge=1, le=24 * 30)
 
     # --- Delivery ETA simulation (D-039) -----------------------------------
     # Average speed of a delivery rider measured along the STRAIGHT line

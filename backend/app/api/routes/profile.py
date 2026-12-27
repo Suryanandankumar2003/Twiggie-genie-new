@@ -7,7 +7,14 @@ from fastapi import APIRouter
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, Limiters
 from app.schemas.errors import ErrorResponse
-from app.schemas.profile import AddressLookupIn, AddressSuggestion, ProfileOut, ProfileUpdate
+from app.schemas.profile import (
+    AddressLookupIn,
+    AddressSearchIn,
+    AddressSearchResult,
+    AddressSuggestion,
+    ProfileOut,
+    ProfileUpdate,
+)
 from app.services import address_lookup, profile_service
 
 router = APIRouter(prefix="/api/profile", tags=["profile"])
@@ -31,6 +38,19 @@ def suggest_address(
     """Suggest delivery details for a selected pin without changing the profile."""
     limiters.address_lookups.hit(user.id)
     return address_lookup.suggest(db, body, settings)
+
+
+@router.post("/address-search", responses=_UNAUTHORIZED)
+def search_address(
+    body: AddressSearchIn,
+    db: DbSession,
+    settings: AppSettings,
+    limiters: Limiters,
+    user: CurrentUser,
+) -> list[AddressSearchResult]:
+    """Return bounded autocomplete results from the existing Photon provider."""
+    limiters.address_lookups.hit(user.id)
+    return address_lookup.search(db, body, settings)
 
 
 @router.patch(

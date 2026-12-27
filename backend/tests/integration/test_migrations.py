@@ -6,6 +6,7 @@ database at head, as the other tests expect.
 """
 
 import importlib.util
+import uuid
 from pathlib import Path
 from types import ModuleType
 
@@ -17,6 +18,7 @@ from app.db.base import Base
 from app.db.migrations import alembic_config, current_revision, head_revision, is_at_head
 from app.db.session import create_db_engine
 from app.models import MUTABLE_ORDER_COLUMNS, Order
+from app.utils.time import utc_now
 
 # Every table the migrations create at head, written out so that adding or
 # dropping a table is a deliberate, reviewed change to this list.
@@ -117,7 +119,6 @@ def test_oauth_upgrade_preserves_existing_owner_and_mcp_access(test_database_url
 
     from app.models import User
     from app.services.mcp_access_service import create_token, user_from_mcp_token
-    from tests.db_factory import add_user
 
     config = alembic_config(test_database_url)
     command.upgrade(config, "head")
@@ -126,12 +127,36 @@ def test_oauth_upgrade_preserves_existing_owner_and_mcp_access(test_database_url
     try:
         command.downgrade(config, "5f3a9d2c1b7e")
         with Session(engine, expire_on_commit=False) as session:
-            user = add_user(session)
-            owner_id = user.id
-            old = create_token(session, user, 7)
+            # The current ORM includes the post-5f3 demo column. Insert the
+            # legacy row with SQL so this really exercises an upgrade from a
+            # pre-demo schema instead of relying on the current model.
+            owner_id = uuid.uuid4()
+            now = utc_now()
+            session.execute(
+                text(
+                    "INSERT INTO users "
+                    "(id, account_type, email, password_hash, is_active, token_version, "
+                    "created_at, updated_at) "
+                    "VALUES (:id, 'registered', :email, :password_hash, :is_active, "
+                    ":token_version, :created_at, :updated_at)"
+                ),
+                {
+                    "id": owner_id.hex,
+                    "email": f"legacy-{owner_id.hex[:8]}@example.com",
+                    "password_hash": "not-a-real-hash",
+                    "is_active": True,
+                    "token_version": 1,
+                    "created_at": now,
+                    "updated_at": now,
+                },
+            )
+            session.commit()
         command.upgrade(config, "head")
         command.upgrade(config, "head")  # container restart
         with Session(engine) as session:
+            user = session.get(User, owner_id)
+            assert user is not None
+            old = create_token(session, user, 7)
             assert user_from_mcp_token(session, old.token, settings).id == owner_id
     finally:
         command.upgrade(config, "head")

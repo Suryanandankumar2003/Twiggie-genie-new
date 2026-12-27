@@ -12,6 +12,50 @@ recommendations, authenticated live tracking, Hindi/Hinglish support, browser
 voice controls, group orders, and local time/weather suggestions. See the
 Phase 11 results below. Phase 12 work and exact current evidence follow.
 
+## Demo login (28 December 2026)
+
+- Added `POST /api/auth/demo-login` with three server-owned profile templates:
+  Aarav Sharma (vegetarian, peanut, Bengaluru, ₹300), Priya Jain (Jain, no
+  allergens, Mumbai, ₹500), and Rahul Verma (non-vegetarian, shellfish, Delhi,
+  ₹800). The endpoint reuses profile validation, the existing JWT response,
+  and the catalog's served-city/address data.
+- Each click creates a fresh isolated user. Demo users are marked with
+  `users.is_demo`; no password, shared account, administrator capability, or
+  client-provided preferences is used. Expired demo users without orders are
+  removed by the bounded retention cleanup; demo users with order history are
+  disabled instead so history remains auditable.
+- Added rate limiting, frontend profile cards, loading state, demo indicator,
+  API contract documentation, and regression coverage for profile values,
+  invalid IDs, token generation, isolation, and rate limiting.
+- Verification: full backend suite **1951 passed, 3 warnings** when run with a
+  repository-local pytest temp directory. The default run also reached 1809
+  passes; its remaining setup errors were Windows permission failures reading
+  the protected global pytest temp directory. Frontend Vitest **140 passed**,
+  typecheck, lint and production build passed. The new Playwright demo scenario
+  passed on desktop, tablet and phone when isolated; the full Playwright suite
+  still has two pre-existing layout failures and one published-assets failure,
+  and parallel SQLite browser runs can produce a database-lock error.
+
+## Zero-cost deterministic demo Genie (28 December 2026)
+
+- Added a server-selected execution split: `users.is_demo` routes demo users
+  to `AgentTurn.run_demo_message`; registered users retain the unchanged Groq
+  route. The demo route has no LLM fallback and is therefore safe when Groq is
+  unavailable or expensive.
+- Added predefined multilingual templates and supported-intent matching for
+  search, diet/allergen/budget/time filters, menu discovery, add/update/remove/
+  swap cart actions, cart display, previews, approval, tracking, cancellation,
+  ambiguity and unsupported requests. Actual catalog, cart and order services
+  provide all database results and continue enforcing guardrails.
+- Added a Demo Mode banner, registration prompt and clickable demo examples in
+  Genie. Public homepage demo cards use a responsive three-column layout on
+  medium and larger screens and one column on phones.
+- Verification: demo integration tests **6 passed** and assert zero scripted
+  LLM requests for supported and unsupported demo messages. Frontend Vitest
+  **140 passed**, typecheck, lint and production build passed. The full
+  backend suite remains **1951 passed, 3 warnings** with the repository-local
+  pytest temp directory.
+
 ## Weather production investigation (27 December 2026)
 
 ## Automatic language detection and simplified Genie composer (27 December 2026)
@@ -1558,3 +1602,20 @@ postgres:17.12-alpine. Actions: checkout@v7, setup-python@v7, setup-node@v7.
   the unauthenticated MCP endpoint. GitHub main at b632c9d did not include
   the OAuth router. The live commit and Docker command must be checked on
   Render. Docker Desktop was unavailable for image builds.
+
+## Delivery address map refresh (28 December 2026)
+
+- Kept the existing Leaflet/OpenStreetMap and Photon integration, but upgraded
+  the picker with a fixed center pin, smooth settled-map updates, zoom controls,
+  recenter control and a responsive map surface.
+- Added debounced, abortable Photon autocomplete through the authenticated
+  backend. Search results are filtered by the existing six-city/40 km delivery
+  policy before they reach the browser; no new map provider or paid API was
+  introduced.
+- Improved reverse lookup handling with short-term coordinate caching and
+  distinct permission-denied, unavailable and timeout messages. Existing GPS
+  and manual address entry remain available.
+- Verification: frontend Vitest **140 passed**; address-page tests **18 passed**;
+  frontend typecheck, ESLint and production Vite build passed. Profile API
+  tests **42 passed** and targeted backend Ruff passed. No commit or deployment
+  was performed.

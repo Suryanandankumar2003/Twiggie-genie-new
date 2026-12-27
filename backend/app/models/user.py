@@ -52,6 +52,8 @@ class User(TimestampMixin, Base):
     # A password HASH (never the password). NULL for evaluation users.
     password_hash: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Fresh, passwordless evaluation-style users created by demo login.
+    is_demo: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # Every access token carries the version it was issued with. Logout adds
     # 1, which makes every earlier token of this user invalid at once (D-031).
     token_version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))

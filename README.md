@@ -346,6 +346,27 @@ If the first command does not complete sign-in, run
 callback origin and permissions. To disconnect, revoke the app in AI Integrations.
 See the [release procedure and verification checklist](docs/DEPLOYMENT.md#release-procedure).
 
+### Try a demo account
+
+The public homepage presents **Make it yours** first, with Create Account and
+Log In links for a permanent account. It also includes three **Just exploring?
+Try a demo** cards. Each click calls
+`POST /api/auth/demo-login` and creates a brand-new isolated account; no demo
+password or shared account is used. The server applies the selected profile's
+diet, tracked allergens, served city, reference delivery address and budget,
+then returns the normal JWT response. Demo sessions are marked in the UI and
+rate-limited. Demo data older than the configured retention window is removed
+when safe; demo users with orders are disabled instead so order history is
+never deleted.
+
+Demo Genie sessions use a zero-cost deterministic engine. It uses predefined
+English, Hindi and Hinglish responses, keyword matching and the actual catalog,
+cart and simulated-order services. It never calls Groq or another LLM. The
+Genie page shows a **Demo Mode** notice and supported example prompts. Registered
+users continue using the normal Groq-powered agent and their profile,
+conversations and order history persist across logins. Demo data is never
+silently transferred to a new registered account.
+
 ### Manual Bearer and evaluation clients
 
 For a human test account, use **Create account** in the web app. For a disposable
@@ -409,7 +430,7 @@ every description and result, but only the client can keep that promise
 | Address | Purpose | Login |
 |---|---|:---:|
 | `POST /api/eval/token` | A new isolated user for an evaluation; answers exactly `{"token": "..."}` | no |
-| `POST /api/auth/register`, `/login`, `/logout`, `GET /api/auth/me` | Accounts | |
+| `POST /api/auth/register`, `/login`, `/demo-login`, `/logout`, `GET /api/auth/me` | Accounts and isolated demo sessions | |
 | `GET`, `PATCH /api/profile` | Diet, allergies, budget, address | yes |
 | `POST /api/profile/address-lookup` | Suggest address fields for a delivery pin without saving | yes |
 | `GET /api/restaurants`, `/api/dishes`, `/api/restaurants/{id}/menu`, `/api/cities`, `/api/cuisines` | Search; with a login, your profile is applied | optional |
@@ -438,6 +459,7 @@ All settings are environment variables, explained one by one in
 | `FORWARDED_ALLOW_IPS` | Required in production; comma-separated trusted proxy IPs/CIDRs for Uvicorn client-IP rate limiting |
 | `CONFIRMATION_TTL_SECONDS` | How long a preview can be confirmed (300) |
 | `TAX_RATE_BASIS_POINTS`, `DELIVERY_FEE_*` | GST and delivery fee |
+| `DEMO_LOGINS_PER_MINUTE`, `DEMO_RETENTION_HOURS` | Demo abuse limit and safe demo-data retention (10/min, 24 hours) |
 
 Only the backend reads `GROQ_API_KEY`. The frontend build receives only its
 public `VITE_API_BASE_URL`; never pass provider keys as frontend build args.

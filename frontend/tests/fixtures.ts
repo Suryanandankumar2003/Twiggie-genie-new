@@ -11,6 +11,7 @@ import type { Order, OrderPreview, OrderStatus } from '../src/types/order'
 export const account: Account = {
   id: 'user-1',
   account_type: 'registered',
+  is_demo: false,
   email: 'asha@example.com',
   name: 'Asha',
   created_at: '2026-12-01T08:00:00Z',

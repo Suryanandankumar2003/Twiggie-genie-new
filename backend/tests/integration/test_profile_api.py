@@ -135,6 +135,7 @@ def test_address_with_coordinates_in_the_city(api: TestClient, token: str) -> No
 
 
 LOOKUP = "/api/profile/address-lookup"
+SEARCH = "/api/profile/address-search"
 PIN = {"lat": 28.6129123, "lng": 77.2295345}
 
 
@@ -185,6 +186,50 @@ def test_lookup_uses_only_rounded_coordinates_and_does_not_save(
     assert api.get("/api/profile", headers=headers).json() == before
 
 
+def test_address_search_filters_results_to_twiggy_service_area(
+    api: TestClient, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def provider(request: httpx2.Request) -> httpx2.Response:
+        assert request.url.params["q"] == "India Gate, Delhi"
+        return httpx2.Response(
+            200,
+            json={
+                "features": [
+                    {
+                        "geometry": {"coordinates": [77.2295, 28.6129]},
+                        "properties": {
+                            "countrycode": "IN",
+                            "street": "Shahjahan Road",
+                            "locality": "Pandara Park",
+                            "postcode": "110003",
+                        },
+                    },
+                    {
+                        "geometry": {"coordinates": [72.8777, 19.0760]},
+                        "properties": {"countrycode": "IN", "street": "Outside"},
+                    },
+                ]
+            },
+        )
+
+    client = httpx2.Client(transport=httpx2.MockTransport(provider))
+    monkeypatch.setattr(address_lookup.httpx2, "Client", lambda **_: client)
+    response = api.post(
+        SEARCH,
+        headers=bearer(token),
+        json={"query": "India Gate", "city": "Delhi"},
+    )
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "city": "Delhi",
+            "line1": "Shahjahan Road",
+            "line2": "Pandara Park",
+            "pincode": "110003",
+            "lat": 28.6129,
+            "lng": 77.2295,
+        }
+    ]
 def test_lookup_rejects_untrusted_or_distant_data(
     api: TestClient, token: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -18,7 +18,8 @@
   local wall-clock times. Both parse to the same instant in any client.
 - ✅ Auth: `Authorization: Bearer <token>` for REST, and for `/mcp`.
   Tokens come from `/api/auth/register`, `/api/auth/login` or
-  `/api/eval/token`. A token in the URL (`?token=`) is never accepted.
+  `/api/auth/demo-login` or `/api/eval/token`. A token in the URL (`?token=`)
+  is never accepted.
 - ✅ Every request body and every catalogue query is strict: an unknown
   field or parameter gives `422`, never a silent ignore. That is how `user_id`, `email` or `account_type` smuggled
   into a body are refused.
@@ -456,6 +457,28 @@ $token = (Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/auth/log
           -ContentType "application/json" -Body $login).access_token
 $auth = @{ Authorization = "Bearer $token" }
 ```
+
+### `POST /api/auth/demo-login` → `200`
+
+Creates a fresh, passwordless demo user from one server-defined profile. The
+request accepts no credentials or profile fields beyond the literal id.
+
+```json
+{"profile_id":"vegetarian"}
+```
+
+| Profile id | Name | Diet | Allergens | City | Budget |
+|---|---|---|---|---|---:|
+| `vegetarian` | Aarav Sharma | `veg` | `peanut` | Bengaluru | ₹300 |
+| `jain` | Priya Jain | `jain` | none | Mumbai | ₹500 |
+| `nonvegetarian` | Rahul Verma | `nonveg` | `shellfish` | Delhi | ₹800 |
+
+The response has the normal `TokenResponse` shape and includes
+`user.is_demo: true`. Each successful request creates a new user and a new
+cart. The endpoint is limited by `DEMO_LOGINS_PER_MINUTE` (default 10 per IP)
+and returns `429 rate_limited` with `Retry-After` when exceeded. It returns
+`503 catalog_unavailable` if the restaurant catalogue is not seeded because
+the default delivery address is derived from the city's restaurant locations.
 
 ### `POST /api/auth/change-password` → `200`
 

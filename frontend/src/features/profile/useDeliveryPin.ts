@@ -6,6 +6,8 @@ import type { MapCoordinate } from './MapLocationPicker'
 /** A slow GPS fix or address lookup must never overwrite a newer map tap. */
 export function useDeliveryPin(onMatch: (pin: MapCoordinate, address: AddressSuggestion) => void) {
   const active = useRef<AbortController | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cache = useRef(new Map<string, AddressSuggestion>())
   const [pending, setPending] = useState<'gps' | 'address' | null>(null)
   const [preview, setPreview] = useState<MapCoordinate | null>(null)
   const [problem, setProblem] = useState('')
@@ -13,12 +15,14 @@ export function useDeliveryPin(onMatch: (pin: MapCoordinate, address: AddressSug
 
   function clear() {
     active.current?.abort()
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
     setPending(null)
     setPreview(null)
     setProblem('')
   }
 
-  async function pick(point?: MapCoordinate) {
+  async function pick(point?: MapCoordinate, debounce = false) {
     clear()
     const controller = new AbortController()
     active.current = controller
@@ -27,10 +31,28 @@ export function useDeliveryPin(onMatch: (pin: MapCoordinate, address: AddressSug
       if (!point) setPending('gps')
       const pin = point ?? (await currentPosition())
       if (signal.aborted) return
-      setPending('address')
       setPreview(pin)
+      const key = `${pin.lat.toFixed(4)},${pin.lng.toFixed(4)}`
+      const cached = cache.current.get(key)
+      if (cached) {
+        onMatch(pin, cached)
+        return
+      }
+      setPending('address')
+      // Map movement can emit several events in quick succession. Waiting here
+      // keeps the provider call to the final settled position. Explicit clicks
+      // and GPS remain immediate for backwards compatibility.
+      if (debounce) {
+        await new Promise<void>((resolve) => {
+          timer.current = setTimeout(resolve, 450)
+        })
+      }
+      if (signal.aborted) return
       const suggestion = await lookupAddress(pin, signal)
-      if (!signal.aborted) onMatch(pin, suggestion)
+      if (!signal.aborted) {
+        cache.current.set(key, suggestion)
+        onMatch(pin, suggestion)
+      }
     } catch (error) {
       if (!signal.aborted) {
         setProblem(error instanceof Error ? error.message : 'Could not find this location.')
@@ -59,6 +81,10 @@ function currentPosition(): Promise<MapCoordinate> {
           new Error(
             code === 1
               ? 'Location access was blocked. Allow it in your browser or pick on the map.'
+              : code === 3
+                ? 'Location took too long to arrive. Try again or pick on the map.'
+                : code === 2
+                  ? 'Your location is unavailable. Try again or pick on the map.'
               : 'Could not find your device. Try again or pick on the map.',
           ),
         ),

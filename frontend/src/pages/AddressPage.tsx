@@ -1,16 +1,21 @@
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import MyLocationIcon from '@mui/icons-material/MyLocation'
+import SearchIcon from '@mui/icons-material/Search'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
+import Divider from '@mui/material/Divider'
 import Link from '@mui/material/Link'
+import Paper from '@mui/material/Paper'
 import Skeleton from '@mui/material/Skeleton'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { Link as RouterLink, useNavigate } from 'react-router'
 
 import { fetchCities } from '../api/catalog'
+import { searchAddress, type AddressSearchResult } from '../api/profile'
 import ErrorState from '../components/ErrorState'
 import FormError from '../components/FormError'
 import PageHeader from '../components/PageHeader'
@@ -65,6 +70,10 @@ function AddressForm({ profile }: { profile: Profile }) {
     street?.location_source === 'user_provided' ? { lat: street.lat, lng: street.lng } : null,
   )
   const [mapCenter, setMapCenter] = useState<MapCoordinate | null>(null)
+  const [search, setSearch] = useState('')
+  const [searchResults, setSearchResults] = useState<AddressSearchResult[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
   const openMap = useSubmit(async () => {
     if (position) {
       setMapCenter(position)
@@ -86,6 +95,31 @@ function AddressForm({ profile }: { profile: Profile }) {
     }))
   })
 
+  useEffect(() => {
+    if (!mapCenter || search.trim().length < 2) {
+      return
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setSearching(true)
+      void searchAddress(search.trim(), city || undefined, controller.signal)
+        .then(setSearchResults)
+        .catch((cause: unknown) => {
+          if (!controller.signal.aborted) {
+            setSearchResults([])
+            setSearchError(cause instanceof Error ? cause.message : 'Search is unavailable right now.')
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false)
+        })
+    }, 350)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [city, mapCenter, search])
+
   function changeCity(value: string) {
     location.clear()
     setPosition(null)
@@ -104,6 +138,14 @@ function AddressForm({ profile }: { profile: Profile }) {
   const errors = fieldErrors(error)
   const lookingUp = location.pending !== null
   const invalidStreet = isLocationLabel(lines.line1)
+  const serviceability = location.problem
+    ? 'Outside service area'
+    : lookingUp
+      ? 'Checking delivery availability…'
+      : position
+        ? `Delivery available in ${city}`
+        : 'Choose a pin to check delivery availability'
+  const visibleSearchResults = mapCenter && search.trim().length >= 2 ? searchResults : []
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -133,9 +175,21 @@ function AddressForm({ profile }: { profile: Profile }) {
   }
 
   return (
-    <Stack component="form" spacing={2.5} onSubmit={onSubmit}>
-      <CitySelect required value={city} onChange={changeCity} error={errors.city} />
-      <Box sx={{ p: 2, borderRadius: 3, bgcolor: 'sunken' }}>
+    <Stack
+      component="form"
+      spacing={2.5}
+      onSubmit={onSubmit}
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.35fr) minmax(300px, .75fr)' },
+        columnGap: { md: 3 },
+        alignItems: 'start',
+      }}
+    >
+      <Box sx={{ gridColumn: { xs: '1', md: '1 / -1' }, width: '100%' }}>
+        <CitySelect required value={city} onChange={changeCity} error={errors.city} />
+      </Box>
+      <Box sx={{ p: 2, borderRadius: 3, bgcolor: 'sunken', gridColumn: { xs: '1', md: '1' }, width: '100%' }}>
         <Typography role="status">
           {location.pending === 'gps'
             ? 'Finding your device…'
@@ -207,8 +261,47 @@ function AddressForm({ profile }: { profile: Profile }) {
         ) : null}
         {mapCenter ? (
           <Box sx={{ mt: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-              Tap the map to place your delivery pin
+            <TextField
+              fullWidth
+              size="small"
+              label="Search an address or landmark"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              slotProps={{
+                input: {
+                  startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />,
+                  endAdornment: searching ? <CircularProgress size={18} /> : null,
+                },
+              }}
+              helperText="Search is limited to Twiggy Genie’s existing delivery cities."
+            />
+            {visibleSearchResults.length ? (
+              <Paper variant="outlined" sx={{ mt: 0.75, overflow: 'hidden' }}>
+                {visibleSearchResults.map((result, index) => (
+                  <Button
+                    key={`${result.lat}-${result.lng}`}
+                    fullWidth
+                    sx={{ justifyContent: 'flex-start', textAlign: 'left', px: 1.5, py: 1 }}
+                    onClick={() => {
+                      setSearchResults([])
+                      setSearch(result.line1 ?? '')
+                      setMapCenter({ lat: result.lat, lng: result.lng })
+                      void location.pick({ lat: result.lat, lng: result.lng })
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="body2">{result.line1 || `Result ${index + 1}`}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {[result.line2, result.city, result.pincode].filter(Boolean).join(', ')}
+                      </Typography>
+                    </Box>
+                  </Button>
+                ))}
+              </Paper>
+            ) : null}
+            {searchError ? <Typography color="error" variant="caption">{searchError}</Typography> : null}
+            <Typography variant="subtitle2" sx={{ mt: 1.5, mb: 0.75 }}>
+              Move the map until the fixed pin is at your delivery point
             </Typography>
             <MapLocationPicker
               center={mapCenter}
@@ -216,23 +309,36 @@ function AddressForm({ profile }: { profile: Profile }) {
               onPick={(coordinate) => {
                 if (!busy) void location.pick(coordinate)
               }}
+              onMoveEnd={(coordinate) => {
+                if (!busy) void location.pick(coordinate, true)
+              }}
             />
+            <Typography role="status" sx={{ mt: 1 }} color={location.problem ? 'error' : 'success.main'}>
+              {serviceability}
+            </Typography>
           </Box>
         ) : null}
       </Box>
 
-      <TextField required label="House, street" autoComplete="address-line1" {...line('line1')} />
-      <TextField label="Area, landmark" autoComplete="address-line2" {...line('line2')} />
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5}>
+      <Divider sx={{ gridColumn: { xs: '1', md: '2' }, width: '100%' }} />
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, gridColumn: { xs: '1', md: '2' } }}>
+        Address details
+      </Typography>
+
+      <TextField sx={{ gridColumn: { xs: '1', md: '2' }, width: '100%' }} required label="House, street" autoComplete="address-line1" {...line('line1')} />
+      <TextField sx={{ gridColumn: { xs: '1', md: '2' }, width: '100%' }} label="Area, landmark" autoComplete="address-line2" {...line('line2')} />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ gridColumn: { xs: '1', md: '2' }, width: '100%' }}>
         <TextField label="PIN code" autoComplete="postal-code" {...line('pincode')} />
         <TextField label="Name of this address" {...line('label')} />
       </Stack>
 
-      <FormError
-        error={error}
-        fields={['city', ...Object.keys(lines).map((name) => `address.${name}`)]}
-      />
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+      <Box sx={{ gridColumn: { xs: '1', md: '1 / -1' } }}>
+        <FormError
+          error={error}
+          fields={['city', ...Object.keys(lines).map((name) => `address.${name}`)]}
+        />
+      </Box>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', gridColumn: { xs: '1', md: '1 / -1' } }}>
         <Button
           type="submit"
           size="large"
@@ -246,7 +352,7 @@ function AddressForm({ profile }: { profile: Profile }) {
           Cancel
         </Button>
       </Stack>
-      <Typography variant="body2" color="textSecondary">
+      <Typography variant="body2" color="textSecondary" sx={{ gridColumn: { xs: '1', md: '1 / -1' } }}>
         Rather not give a street?{' '}
         <Link
           component="button"

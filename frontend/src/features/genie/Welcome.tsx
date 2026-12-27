@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import { searchDishes } from '../../api/catalog'
 import ErrorState from '../../components/ErrorState'
 import { useProfile } from '../../context/profile'
+import { useAuth } from '../../context/auth'
 import { useResource } from '../../hooks/useResource'
 import { profileRules } from '../../utils/profile'
 import { suggestionsFor } from './suggestions'
@@ -19,6 +20,7 @@ export default function Welcome({
   busy: boolean
   onPick: (message: string) => void
 }) {
+  const { user } = useAuth()
   const { profile, error, reload } = useProfile()
   const dishes = useResource(profile ? `suggestions:${profile.updated_at}` : null, (signal) =>
     searchDishes({ limit: 20 }, signal),
@@ -26,7 +28,15 @@ export default function Welcome({
 
   let ideas = [0, 1, 2, 3].map((row) => <Skeleton key={row} variant="rounded" height={50} />)
   if (profile && !dishes.loading) {
-    ideas = suggestionsFor(profile, dishes.data?.items ?? []).map((idea) => (
+    const suggestions = user?.is_demo
+      ? [
+          'Find vegetarian food under ₹300',
+          'Find Jain-friendly food',
+          'Show something spicy',
+          'Show my cart',
+        ]
+      : suggestionsFor(profile, dishes.data?.items ?? [])
+    ideas = suggestions.map((idea) => (
       <ButtonBase
         key={idea}
         disabled={busy}

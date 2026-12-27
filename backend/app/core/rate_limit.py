@@ -117,6 +117,7 @@ class RateLimiters:
     agent_messages: SlidingWindowLimiter
     address_lookups: SlidingWindowLimiter
     oauth_requests: SlidingWindowLimiter
+    demo_logins: SlidingWindowLimiter
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "RateLimiters":
@@ -128,4 +129,5 @@ class RateLimiters:
             agent_messages=SlidingWindowLimiter(settings.agent_messages_per_minute, 60),
             address_lookups=SlidingWindowLimiter(10, 60),
             oauth_requests=SlidingWindowLimiter(60, 60),
+            demo_logins=SlidingWindowLimiter(settings.demo_logins_per_minute, 60),
         )

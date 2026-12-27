@@ -10,6 +10,7 @@ import BottomNavigationAction from '@mui/material/BottomNavigationAction'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
+import Chip from '@mui/material/Chip'
 import LinearProgress from '@mui/material/LinearProgress'
 import Link from '@mui/material/Link'
 import Snackbar from '@mui/material/Snackbar'
@@ -101,6 +102,9 @@ export default function RootLayout() {
             <ColorModeButton />
             {user ? (
               <>
+                {user.is_demo ? (
+                  <Chip label="Demo account" size="small" color="secondary" variant="outlined" />
+                ) : null}
                 <Button
                   color="inherit"
                   component={NavLink}

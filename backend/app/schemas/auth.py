@@ -111,6 +111,7 @@ class AccountOut(BaseModel):
     email: str | None
     name: str | None
     created_at: datetime
+    is_demo: bool = False
 
 
 class TokenResponse(BaseModel):
@@ -118,3 +119,11 @@ class TokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"  # noqa: S105 - not a password
     expires_in: int = Field(description="Seconds until the token expires")
     user: AccountOut
+
+
+class DemoLoginRequest(BaseModel):
+    """Select one server-owned demo profile; no credentials are accepted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: Literal["vegetarian", "jain", "nonvegetarian"]

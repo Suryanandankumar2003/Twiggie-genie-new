@@ -108,6 +108,7 @@ def account_out(user: User) -> AccountOut:
         email=user.email,
         name=user.profile.display_name if user.profile else None,
         created_at=user.created_at,
+        is_demo=user.is_demo,
     )
 
 

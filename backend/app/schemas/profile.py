@@ -94,6 +94,24 @@ class AddressLookupIn(BaseModel):
     lng: float = Field(ge=-180, le=180)
 
 
+class AddressSearchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=2, max_length=120)
+    city: City | None = None
+
+
+class AddressSearchResult(BaseModel):
+    """A provider result that is still constrained to Twiggy's service area."""
+
+    city: City
+    line1: str | None = None
+    line2: str | None = None
+    pincode: str | None = Field(default=None, pattern=_PINCODE_RE)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
 class AddressSuggestion(BaseModel):
     """A delivery city and any nearby details the customer can review."""
 
