@@ -73,7 +73,9 @@ MCP SDK, Groq, React 19, TypeScript, Vite and Material UI.
 
 ## See it
 
-These screenshots show the app running locally with the official catalogue.
+These screenshots show the current app running locally with the official
+catalogue. The homepage capture includes the simplified Ask Genie input: the
+microphone and send controls remain, while language selection is automatic.
 Select a screenshot to see it at full size.
 
 ### Talk to order
@@ -93,6 +95,15 @@ before placing the order.
 The chat screenshots replay the first two turns of
 [intent 7 from the recorded Groq evaluation](evals/results/2026-12-26-groq-full/results.json)
 through the current app and its local MCP tools.
+
+### Connect an AI assistant
+
+The **AI Integrations** page creates an expiring, revocable MCP access token
+for the signed-in user and shows the Streamable HTTP server URL. Setup is
+manual and uses a Bearer token; the project does not claim one-click OAuth
+connections.
+
+[![AI Integrations page showing the remote MCP server URL, token expiry selector and access-token controls](docs/images/integrations.png)](docs/images/integrations.png)
 
 ### Browse and order
 
