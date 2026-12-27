@@ -225,6 +225,17 @@ class Settings(BaseSettings):
         parts = urlsplit(value)
         if parts.scheme not in {"http", "https"} or not parts.netloc:
             raise ValueError("must be an absolute http:// or https:// URL")
+        if (
+            not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.query
+            or parts.fragment
+            or "\\" in value
+            or any(c.isspace() for c in value)
+        ):
+            raise ValueError("must use a host without credentials, query or fragment")
+        _ = parts.port  # Reject invalid ports before publishing OAuth metadata.
         return value.rstrip("/")
 
     @field_validator("mcp_public_url", "mcp_internal_url")
@@ -334,6 +345,8 @@ class Settings(BaseSettings):
                 problems.append(f"{name} must use https:// in production ({url})")
 
         frontend_origin = _origin_of(self.frontend_url)
+        if self.frontend_url != frontend_origin:
+            problems.append("FRONTEND_URL must be an origin without a path")
         if frontend_origin not in self.cors_origins:
             problems.append(f"CORS_ORIGINS must include the FRONTEND_URL origin {frontend_origin}")
 

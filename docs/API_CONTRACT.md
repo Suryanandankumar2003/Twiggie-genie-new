@@ -127,7 +127,7 @@ or URL that can widen access.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/integrations/mcp/tokens` | Return the configured `server_url`, `authentication: "bearer_header"`, and this user's token metadata |
+| `GET /api/integrations/mcp/tokens` | Return the configured `server_url`, OAuth authentication mode, and this user's token metadata |
 | `POST /api/integrations/mcp/tokens` | Create one token; body is `{ "expires_in_days": 30 }`, allowed range 1–90 |
 | `DELETE /api/integrations/mcp/tokens/{token_id}` | Revoke one token owned by the caller; another user's id returns `404` |
 
@@ -139,9 +139,48 @@ expired or revoked token receives `401` before an MCP message is processed.
 Normal signed JWTs from `/api/auth/login`, `/api/auth/register` and the required
 `/api/eval/token` remain valid for `/mcp` for compatibility.
 
-The integration UI intentionally offers manual configuration only. OAuth,
-dynamic client registration and one-click connections are not implemented and
-are not advertised as successful.
+OAuth-capable clients use the authorization-code flow described below. Legacy
+Bearer tokens remain supported for compatibility with existing integrations.
+
+## OAuth 2.1 for external MCP clients
+
+The backend publishes RFC 9728 protected-resource metadata and RFC 8414
+authorization-server metadata. Dynamic public clients register exact HTTPS or
+loopback redirect URIs. Authorization requests require PKCE S256 and are bound
+to the exact redirect URI, client, resource and requested scopes.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /.well-known/oauth-protected-resource/mcp` | Protected-resource metadata |
+| `GET /.well-known/oauth-authorization-server` | Authorization-server metadata |
+| `POST /register` | Dynamic public-client registration |
+| `GET /authorize` | Authorization request and consent redirect |
+| `POST /token` | Code exchange and refresh-token rotation |
+| `POST /revoke` | Form fields `client_id` and `token` (access or refresh), returns 200 for unknown tokens |
+| `GET /api/oauth/consent/{request_id}` | Bind the prompt to the signed-in account and return the client name, callback origin, scopes and expiry |
+| `POST /api/oauth/consent/{request_id}/approve` or `/deny` | Complete that prompt once and return the exact registered callback with state, issuer and code or access_denied |
+| `GET /api/oauth/apps` | This account's grants with scopes, approval date, last activity and status (pending, active, inactive or revoked) |
+| `DELETE /api/oauth/apps/{client_id}` | Revoke the signed-in user's grant, pending code and tokens. Returns 204 or 404 |
+
+OAuth access tokens carry `commerce:read` and/or `commerce:write`. Write
+tools are refused without `commerce:write`. Tokens are opaque and hashed in
+the database. Revoking an application invalidates all of that user's access
+and refresh tokens for the client. Public registration accepts JSON with
+`token_endpoint_auth_method=none`. Authorization requires `response_type=code`,
+the registered redirect URI and a 43-character base64url S256 challenge. Both
+the authorization and token requests should specify the canonical `resource`
+(the public URL including `/mcp`). Omission defaults to the only resource.
+Other targets and duplicate parameters are rejected.
+
+`POST /token` takes form-encoded `client_id`, `grant_type=authorization_code`,
+`code`, `redirect_uri` and `code_verifier`. Send `grant_type=refresh_token`
+with `client_id` and the current `refresh_token` for rotation. Save the entire
+new pair before making the next request. Reusing a spent refresh token revokes
+the current grant's replacement credentials. Request, code, access and refresh
+lifetimes are 10 minutes, 2 minutes, 1 hour and 30 days respectively.
+Only Twiggy account JWTs can manage consent and grants.
+
+### Evaluation token errors and example
 
 | Failure | Status | `code` |
 |---|---|---|
@@ -170,14 +209,13 @@ Invoke-RestMethod -Uri http://localhost:8000/api/profile -Headers @{ Authorizati
 | Endpoint | `POST /mcp`, exactly this path (`GET` and `DELETE` are `405`: there is no session) |
 | Transport | Streamable HTTP, **stateless**, plain JSON responses (D-056) |
 | SDK | Official Python SDK `mcp==2.4.0`; speaks protocol `2026-07-28` and the older `initialize` handshake |
-| Auth | `Authorization: Bearer <token>` on **every** request: a token from `/api/eval/token`, `/api/auth/login` or `/api/auth/register` |
+| Auth | `Authorization: Bearer <token>` on **every** request: an OAuth access token, dedicated MCP token, JWT or `/api/eval/token` token |
 | Origin | A browser `Origin` must be in `CORS_ORIGINS`, else `403`. Clients without an `Origin` header are not affected |
 | Body | At most 256 KiB, else `413` |
 
-Without a valid token (missing, malformed, forged, expired, logged out) the
-answer is `401` with `WWW-Authenticate: Bearer ...`, before any MCP message
-is read. There is no OAuth login flow: a client must be able to send a fixed
-header.
+Without a valid token (missing, malformed, forged, expired, revoked, logged
+out or issued for another resource) the answer is `401` with a
+`WWW-Authenticate` discovery challenge before any MCP message is read.
 
 ### Tools
 
@@ -326,9 +364,9 @@ VS Code (`.vscode/mcp.json`; asks for the token):
 ```
 
 The Python client and the Inspector command line were run against the
-server. The Claude Code and VS Code examples follow those products'
-documented format but were not run. Clients that can only sign in with OAuth
-cannot connect.
+server. The OAuth flow is covered by the backend integration tests; Claude
+Code and VS Code vendor-specific browser flows remain client-version
+dependent and must be verified with the installed client.
 
 ## ✅ Accounts: `/api/auth/*`
 

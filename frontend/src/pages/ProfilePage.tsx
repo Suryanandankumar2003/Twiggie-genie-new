@@ -112,9 +112,12 @@ function ProfileForm({ profile }: { profile: Profile }) {
       </Box>
       <MemoryPanel />
       <Box component="section" sx={{ p: 2.5, borderRadius: 3, bgcolor: 'sunken' }}>
-        <Typography variant="h3" component="h2">AI integrations</Typography>
+        <Typography variant="h3" component="h2">
+          AI integrations
+        </Typography>
         <Typography color="textSecondary" sx={{ mt: 0.5, mb: 1.5 }}>
-          Connect Codex, Claude, Cursor, VS Code or another compatible MCP client with a revocable token.
+          Connect Codex, Claude, Cursor, VS Code or another compatible MCP client with a revocable
+          token.
         </Typography>
         <Button variant="outlined" component={RouterLink} to="/integrations">
           Connect an AI assistant

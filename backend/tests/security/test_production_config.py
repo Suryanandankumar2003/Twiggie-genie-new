@@ -39,6 +39,19 @@ def test_secure_production_configuration_is_accepted() -> None:
     assert settings.effective_log_format == "json"
 
 
+def test_oauth_origins_and_resource_must_be_publishable() -> None:
+    with pytest.raises(ValidationError, match="FRONTEND_URL must be an origin"):
+        build(frontend_url="https://twiggy.example.com/login")
+    for invalid in (
+        "https://user@api.example.com/mcp",
+        "https://api.example.com/mcp?debug=1",
+        "https://api.example.com/mcp#section",
+        "https://api.example.com:99999/mcp",
+    ):
+        with pytest.raises(ValidationError):
+            build(mcp_public_url=invalid)
+
+
 def test_development_jwt_secret_is_rejected() -> None:
     with pytest.raises(ValidationError, match="JWT_SECRET is still the development default"):
         build(jwt_secret=DEV_JWT_SECRET)

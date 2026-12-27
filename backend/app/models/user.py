@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from app.models.cart import Cart
     from app.models.conversation import Conversation
     from app.models.mcp_access import McpAccessToken
+    from app.models.oauth import OAuthGrant
     from app.models.order import Order, OrderConfirmation
 
 # A default budget is optional; when set it must be a sensible amount.
@@ -74,6 +75,9 @@ class User(TimestampMixin, Base):
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
     mcp_access_tokens: Mapped[list["McpAccessToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    oauth_grants: Mapped[list["OAuthGrant"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
     # passive_deletes="all": the ORM must never touch orders when a user is

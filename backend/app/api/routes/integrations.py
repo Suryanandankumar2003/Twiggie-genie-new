@@ -23,7 +23,7 @@ _UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "Missing or invali
 def integration(user: CurrentUser, settings: AppSettings) -> McpIntegrationOut:
     return McpIntegrationOut(
         server_url=settings.mcp_public_url,
-        authentication="bearer_header",
+        authentication="oauth2_authorization_code_pkce",
         tokens=[],
     )
 
@@ -32,7 +32,7 @@ def integration(user: CurrentUser, settings: AppSettings) -> McpIntegrationOut:
 def tokens(user: CurrentUser, db: DbSession, settings: AppSettings) -> McpIntegrationOut:
     return McpIntegrationOut(
         server_url=settings.mcp_public_url,
-        authentication="bearer_header",
+        authentication="oauth2_authorization_code_pkce",
         tokens=mcp_access_service.list_tokens(db, user),
     )
 
@@ -42,9 +42,7 @@ def tokens(user: CurrentUser, db: DbSession, settings: AppSettings) -> McpIntegr
     status_code=status.HTTP_201_CREATED,
     responses={**_UNAUTHORIZED, 422: {"model": ErrorResponse}},
 )
-def create_token(
-    body: McpTokenCreate, user: CurrentUser, db: DbSession
-) -> McpTokenCreated:
+def create_token(body: McpTokenCreate, user: CurrentUser, db: DbSession) -> McpTokenCreated:
     return mcp_access_service.create_token(db, user, body.expires_in_days)
 
 

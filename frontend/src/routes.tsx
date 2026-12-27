@@ -5,6 +5,7 @@ import RequireAuth from './components/RequireAuth'
 import AppFrame from './layouts/AppFrame'
 import ErrorPage from './pages/ErrorPage'
 import HomePage from './pages/HomePage'
+import OAuthConsentPage from './pages/OAuthConsentPage'
 
 /** Download a page's code only when somebody opens it. */
 function lazy(load: () => Promise<{ default: ComponentType }>) {
@@ -25,6 +26,7 @@ export const routes: RouteObject[] = [
       { path: 'register', lazy: lazy(() => import('./pages/RegisterPage')) },
       { path: 'restaurants', lazy: lazy(() => import('./pages/DiscoverPage')) },
       { path: 'restaurants/:restaurantId', lazy: lazy(() => import('./pages/RestaurantPage')) },
+      { path: 'oauth/consent', element: <OAuthConsentPage /> },
       {
         element: <RequireAuth />,
         children: [

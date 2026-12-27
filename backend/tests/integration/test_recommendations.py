@@ -208,9 +208,7 @@ def test_weather_does_not_retry_rate_limit_response(db_session: Session) -> None
     user = add_user(db_session)
     add_profile(db_session, user, diet=Diet.VEG, city=City.BENGALURU)
     add_address(db_session, user, is_default=True)
-    settings = Settings(
-        _env_file=None, weather_max_retries=2, weather_fallback_provider="disabled"
-    )
+    settings = Settings(_env_file=None, weather_max_retries=2, weather_fallback_provider="disabled")
     calls = 0
 
     def provider(_request: httpx2.Request) -> httpx2.Response:
@@ -256,9 +254,7 @@ def test_weather_uses_real_fallback_after_open_meteo_rate_limit(db_session: Sess
         return next(responses)
 
     with httpx2.Client(transport=httpx2.MockTransport(provider)) as client:
-        result = weather_recommendations(
-            db_session, user, settings, ist(13, 0), client
-        )
+        result = weather_recommendations(db_session, user, settings, ist(13, 0), client)
 
     assert result.context == "mild"
     assert result.source == "wttr.in"

@@ -5,7 +5,7 @@ test('an authenticated user can generate, copy and revoke an MCP token', async (
   await page.goto('/integrations')
 
   await expect(page.getByRole('heading', { name: 'AI Integrations' })).toBeVisible()
-  await expect(page.getByText('One-click OAuth connections are not implemented')).toBeVisible()
+  await expect(page.getByText(/^Streamable HTTP with OAuth 2\.1 Authorization Code/)).toBeVisible()
   await expect(page.getByText('http://localhost:8020/mcp', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Generate access token' }).click()
@@ -15,5 +15,6 @@ test('an authenticated user can generate, copy and revoke an MCP token', async (
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Revoke' }).click()
-  await expect(page.getByText('revoked')).toBeVisible()
+  await expect(page.getByText('revoked', { exact: true })).toBeVisible()
+  await expect(page.getByText('Copy this token now')).toHaveCount(0)
 })

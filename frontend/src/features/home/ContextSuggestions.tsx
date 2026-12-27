@@ -72,7 +72,9 @@ export default function ContextSuggestions() {
         {weather?.source ? (
           <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>
             Weather: {weather.source}, {weather.observed_at} IST.
-            {weather.source === 'Open-Meteo' ? ' Weather data by Open-Meteo.com (CC BY 4.0).' : null}
+            {weather.source === 'Open-Meteo'
+              ? ' Weather data by Open-Meteo.com (CC BY 4.0).'
+              : null}
           </Typography>
         ) : null}
       </Box>

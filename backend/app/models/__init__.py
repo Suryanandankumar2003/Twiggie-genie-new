@@ -12,6 +12,13 @@ from app.models.conversation import Conversation, ConversationMessage
 from app.models.group import GroupLine, GroupMember, GroupSession
 from app.models.idempotency import IdempotencyRecord
 from app.models.mcp_access import McpAccessToken
+from app.models.oauth import (
+    OAuthAuthorizationCode,
+    OAuthAuthorizationRequest,
+    OAuthClient,
+    OAuthGrant,
+    OAuthToken,
+)
 from app.models.order import (
     MUTABLE_ORDER_COLUMNS,
     ImmutableRecordError,
@@ -39,6 +46,11 @@ __all__ = [
     "IdempotencyRecord",
     "ImmutableRecordError",
     "McpAccessToken",
+    "OAuthAuthorizationCode",
+    "OAuthAuthorizationRequest",
+    "OAuthClient",
+    "OAuthGrant",
+    "OAuthToken",
     "Order",
     "OrderConfirmation",
     "OrderItem",

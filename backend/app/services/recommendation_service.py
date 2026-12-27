@@ -317,9 +317,9 @@ def _fetch_weather(
         )
         response.raise_for_status()
         current = response.json()["current_condition"][0]
-        observed = datetime.strptime(
-            str(current["localObsDateTime"]), "%Y-%m-%d %I:%M %p"
-        ).replace(tzinfo=to_ist(now).tzinfo)
+        observed = datetime.strptime(str(current["localObsDateTime"]), "%Y-%m-%d %I:%M %p").replace(
+            tzinfo=to_ist(now).tzinfo
+        )
         return (
             float(current["temp_C"]),
             float(current["precipMM"]),

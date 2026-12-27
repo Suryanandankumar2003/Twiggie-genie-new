@@ -80,16 +80,19 @@ describe('browser voice', () => {
   })
 
   it('does not expose manual language choices and keeps voice text editable', () => {
-    vi.stubGlobal('SpeechRecognition', class Recognition {
-      lang = ''
-      continuous = false
-      interimResults = false
-      onresult = null
-      onerror = null
-      onend = null
-      start() {}
-      stop() {}
-    })
+    vi.stubGlobal(
+      'SpeechRecognition',
+      class Recognition {
+        lang = ''
+        continuous = false
+        interimResults = false
+        onresult = null
+        onerror = null
+        onend = null
+        start() {}
+        stop() {}
+      },
+    )
     render(<Composer label="Ask" waiting={false} onSend={vi.fn()} />)
     expect(screen.queryByText('English')).not.toBeInTheDocument()
     expect(screen.queryByText('Hindi')).not.toBeInTheDocument()

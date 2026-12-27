@@ -2,7 +2,10 @@
 
 Status key: ⬜ not started · 🟨 in progress · ✅ done and tested · ⛔ blocked
 
-**Current phase: Phase 12 local preparation verified; production gates remain open (26 December 2026).** Phase 11 is implemented locally. Phase 10's
+**Current phase — MCP OAuth preflight (27 December 2026).** The local Codex
+journey passed. Render deployment and live authorization remain open. See the
+[preflight results](#oauth-release-preflight) and [release procedure](DEPLOYMENT.md#release-procedure).
+Phase 11 is implemented locally. Phase 10's
 official evaluation remains 38/40 with zero violations; the two failed intents
 passed on fresh reruns. Phase 11 added private order-derived memory and safe
 recommendations, authenticated live tracking, Hindi/Hinglish support, browser
@@ -36,8 +39,8 @@ Phase 11 results below. Phase 12 work and exact current evidence follow.
 - Added authenticated token lifecycle endpoints under
   `/api/integrations/mcp/tokens` and the `/integrations` React page. The page
   shows the configured deployed MCP URL, one-time token reveal/copy, expiry and
-  revocation state, manual setup examples, and explicit no-one-click-OAuth
-  wording. Profile, homepage, account menu and desktop navigation link to it.
+  revocation state, OAuth client setup examples, and connected-app revocation.
+  Profile, homepage, account menu and desktop navigation link to it.
 - Added API isolation, expiry/revocation and real Streamable HTTP MCP tests,
   plus a Playwright browser scenario for generate/copy/revoke.
 - Verification: focused backend MCP/migration/security suite **103 passed**;
@@ -712,7 +715,8 @@ services. No agent code was written; no schema change; no new dependency.
 
 - The server cannot know whether a human approved an order (D-057).
 - `/mcp` has no rate limit of its own; tokens are needed for every call.
-- Clients that only support OAuth sign-in cannot connect.
+- Vendor-specific OAuth client UX remains unverified against the live Render
+  deployment; the local authorization server and MCP OAuth flow are tested.
 - The sample evaluation token (Gurugram → Delhi) cannot add D0001, a
   Bengaluru dish (D-051 E, still open).
 - Search compares the dish price with the budget, the cart the payable total
@@ -1500,3 +1504,57 @@ postgres:17.12-alpine. Actions: checkout@v7, setup-python@v7, setup-node@v7.
 16. ~~**Phase 7 (MCP) inputs from Phase 6B**~~: done. The second approval is
     the extra tool `confirm_high_value_order`; the budget authorization is
     **not** exposed (D-058, please confirm).
+
+## OAuth 2.1 MCP authorization (27 December 2026)
+
+- Added OAuth client registration, PKCE S256 authorization-code exchange,
+  refresh-token rotation, revocation, discovery metadata and protected-resource
+  metadata. The existing `/mcp` Streamable HTTP route accepts OAuth access
+  tokens while retaining JWT, evaluation and dedicated Bearer-token support.
+- Added browser consent and connected-application management. Each OAuth grant
+  is tied to the authenticated Twiggy user, exact redirect URI, MCP resource
+  audience and requested commerce scopes. Revocation invalidates access and
+  refresh tokens for that application.
+- Added migration `8c4f1e2a9b6d` and end-to-end tests covering discovery,
+  registration, consent, PKCE, tool execution, refresh rotation, application
+  revocation and invalid redirect rejection.
+- Verification: OAuth integration tests **3 passed**; migration, protocol,
+  MCP security and token integration tests **106 passed** together; backend
+  Ruff, frontend typecheck, lint and production build passed.
+- Not yet verified against the live Render deployment or every vendor client.
+  ChatGPT custom MCP requires an eligible workspace; client availability and
+  UI behavior remain vendor/platform dependent.
+
+## OAuth release preflight
+
+- Codex CLI 0.180.0 added a temporary local HTTP server and completed browser
+  login with PKCE. Automatic browser launch failed, so Playwright opened the
+  actual CLI URL and the callback returned automatically. Codex discovered
+  13 tools, read the expected account budget through view_cart, and reported
+  authentication required after dashboard revocation. The temporary entry was
+  logged out and removed.
+- Corrected the unpublished OAuth migration's PostgreSQL boolean defaults and
+  UTC timestamps. Alembic upgraded PostgreSQL 16 to 8c4f1e2a9b6d and found no
+  model differences. The previous revision's test user and MCP access token
+  survived two upgrades. No production migration, deploy, Git commit or push.
+- Added SDK request validation, strict callback and audience checks, serialized
+  code and refresh exchanges, replay handling, pending-code revocation and
+  permission checks. The dashboard distinguishes active, pending, inactive
+  and revoked grants. The consent page shows the unverified callback origin.
+- The focused OAuth, migration and production configuration checks passed
+  **34/34** on SQLite and **34/34** on a separate disposable PostgreSQL 16
+  cluster. The first PostgreSQL config run inherited a log format from the
+  local launcher. Removing that override restored the production default.
+  Two registered users shared a client while retaining independent access.
+- Final SQLite suite **1,947 passed, 0 failed** across all 75 files in seven
+  isolated groups. Updated the environment documentation check for the
+  Compose-only frontend override after the first full run.
+- Playwright passed **9/9** after a selector fix. Vitest passed **140/140**.
+  ESLint, TypeScript, Vite, Ruff, dependency checks and Compose configuration
+  passed. Formatting-only changes addressed the existing CI style failures.
+  Prettier used automatic line-ending detection. See [testing details](TESTING.md#oauth-21-mcp-integration-verification-27-december-2026).
+- Public discovery returned HTTP 200 for protected-resource metadata, HTTP
+  404 for the authorization server and HTTP 401 with a Bearer challenge for
+  the unauthenticated MCP endpoint. GitHub main at b632c9d did not include
+  the OAuth router. The live commit and Docker command must be checked on
+  Render. Docker Desktop was unavailable for image builds.

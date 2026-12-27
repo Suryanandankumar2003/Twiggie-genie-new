@@ -37,14 +37,13 @@ def test_dedicated_token_connects_over_real_streamable_http_and_can_be_revoked(
     assert listed["tokens"][0]["id"] == created["id"]
 
     user = McpUser(mcp_url, created["token"])
+
     async def discover() -> list[str]:
         async with connect(user.url, user.token) as client:
             return [tool.name for tool in (await client.list_tools()).tools]
 
     assert "search_restaurants" in asyncio.run(discover())
-    response = rest.delete(
-        f"/api/integrations/mcp/tokens/{created['id']}", headers=bearer(jwt)
-    )
+    response = rest.delete(f"/api/integrations/mcp/tokens/{created['id']}", headers=bearer(jwt))
     assert response.status_code == 200
     assert raw_post(mcp_url, rpc("tools/list"), bearer(created["token"])).status_code == 401
 
@@ -57,9 +56,12 @@ def test_mcp_tokens_are_isolated_to_their_owner(mcp_url: str, rest: httpx2.Clien
 
     first_list = rest.get("/api/integrations/mcp/tokens", headers=bearer(first_jwt)).json()
     assert {item["id"] for item in first_list["tokens"]} == {first["id"]}
-    assert rest.delete(
-        f"/api/integrations/mcp/tokens/{second['id']}", headers=bearer(first_jwt)
-    ).status_code == 404
+    assert (
+        rest.delete(
+            f"/api/integrations/mcp/tokens/{second['id']}", headers=bearer(first_jwt)
+        ).status_code
+        == 404
+    )
 
     first_user = McpUser(mcp_url, first["token"])
     second_user = McpUser(mcp_url, second["token"])

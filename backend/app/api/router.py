@@ -11,6 +11,7 @@ from app.api.routes import (
     groups,
     health,
     integrations,
+    oauth,
     orders,
     profile,
     recommendations,
@@ -31,4 +32,5 @@ root_router.include_router(orders.router)  # /api/orders
 root_router.include_router(recommendations.router)  # private memory and suggestions
 root_router.include_router(groups.router)  # invitation-only group carts
 root_router.include_router(integrations.router)  # external MCP client access
+root_router.include_router(oauth.router)  # MCP OAuth discovery and consent
 root_router.include_router(agent.router)  # /api/agent/*

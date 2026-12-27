@@ -98,10 +98,9 @@ through the current app and its local MCP tools.
 
 ### Connect an AI assistant
 
-The **AI Integrations** page creates an expiring, revocable MCP access token
-for the signed-in user and shows the Streamable HTTP server URL. Setup is
-manual and uses a Bearer token; the project does not claim one-click OAuth
-connections.
+The **AI Integrations** page shows the Streamable HTTP server URL and supports
+OAuth 2.1 Authorization Code + PKCE for compatible clients. It also retains an
+expiring, revocable per-user Bearer token fallback for clients without OAuth.
 
 [![AI Integrations page showing the remote MCP server URL, token expiry selector and access-token controls](docs/images/integrations.png)](docs/images/integrations.png)
 
@@ -333,15 +332,21 @@ Signed-in users can open **Profile → AI Integrations** (or the homepage's
 shows the deployed server URL, creates a token for 7, 30 or 90 days, shows the
 secret only once with a Copy button, and revokes old tokens. The token is an
 opaque Bearer credential beginning with `tg_mcp_`; only its SHA-256 hash is
-stored. Setup is manual: Twiggy does not claim one-click OAuth or dynamic
-client registration.
+stored. OAuth-capable clients use Authorization Code + PKCE and receive their
+own access and refresh tokens; legacy Bearer tokens remain available.
 
-The page provides examples for Claude, Codex, Cursor, VS Code and other clients
-that support Streamable HTTP plus an `Authorization: Bearer ...` header. Keep
-the token in the client's private configuration and never commit it.
+The page provides examples for ChatGPT, Claude, Codex, Cursor, VS Code and
+other clients that support Streamable HTTP and OAuth 2.1 PKCE. OAuth-capable
+clients open Twiggy's consent page and do not require manual token copying.
 
-Get a token. The endpoint for evaluations creates a new user with the profile you
-send; a normal login works as well.
+For Codex, use the URL shown in AI Integrations after both OAuth discovery
+documents are available. Run `codex mcp add twiggy-genie --url <MCP_URL>`.
+If the first command does not complete sign-in, run
+`codex mcp login twiggy-genie`. Open the printed URL if necessary. Check the
+callback origin and permissions. To disconnect, revoke the app in AI Integrations.
+See the [release procedure and verification checklist](docs/DEPLOYMENT.md#release-procedure).
+
+### Manual Bearer and evaluation clients
 
 For a human test account, use **Create account** in the web app. For a disposable
 MCP/evaluation identity, use this endpoint; each valid call creates a fresh,

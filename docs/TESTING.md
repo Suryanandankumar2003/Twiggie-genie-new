@@ -730,3 +730,74 @@ Run this plugin whenever a new CHECK compares timestamps.
 | 6B | 2026-12-23 | `alembic upgrade head` → `check` → `downgrade base` → `upgrade head` → seed twice, scratch SQLite and PostgreSQL 16.9 | — | — | OK at head `629ce2d60047` (4 migrations each way); no new operations; 1st seed 120 + 3,000 inserted, 3,133 allergen rows; 2nd "nothing changed" |
 | 6B | 2026-12-23 | Live `uvicorn` (scratch database, port 8001) + the documented order PowerShell examples | — | — | All as documented (values in `API_CONTRACT.md`): preview, place, idempotent replay, reuse refused, timeline, history, cancel; high value: `budget_exceeded` without authorization, then `high_value_pending`, one approval refused, second approval, order placed. It was 03:00 IST, so that process ran with `ENFORCE_OPENING_HOURS=false`. No 500s and no confirmation id in the server log |
 | 6B | 2026-12-23 | Frontend checks | — | — | **Not re-run**: no frontend change in Phase 6B |
+
+## OAuth 2.1 MCP integration verification (27 December 2026)
+
+The repository OAuth flow is covered by `backend/tests/integration/test_oauth.py`:
+
+- metadata discovery and dynamic public-client registration;
+- authorization-code consent with PKCE S256;
+- Streamable HTTP MCP initialization, tool discovery and tool execution;
+- refresh-token rotation, connected-application listing and revocation;
+- invalid redirects, PKCE failures, audience mismatch, duplicate parameters,
+  concurrent code exchange, refresh-token reuse and expiry;
+- access by two independent registered accounts sharing a client, read-only
+  permission checks, a pending code revoked before exchange and reconsent.
+
+Run from the repository root in PowerShell. Use a fresh shell without
+`TEST_DATABASE_URL` set. The backend test fixtures recreate the test schema.
+Keep them away from any existing user or production database.
+
+```powershell
+Push-Location backend
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q tests/integration/test_oauth.py tests/integration/test_migrations.py tests/security/test_production_config.py
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+Pop-Location
+Push-Location frontend
+npm run test:e2e -- oauth.spec.ts integrations.spec.ts --trace off
+npm test
+npm run typecheck
+npm run lint
+npm run format:check -- --end-of-line auto
+npm run build
+Pop-Location
+```
+
+The full SQLite rerun passed **1,947 tests** across all 75 test files in
+seven groups with separate temporary databases. A preceding run had 1,944
+passes and one failure because the
+environment example documented a new Compose-only frontend override. The
+configuration test now accounts for it. The rerun also includes the new
+production URL and upgrade preservation tests.
+
+The final focused command passed **34 tests on SQLite and 34 on PostgreSQL 16**.
+This includes a restart test that carries a user and dedicated MCP token from
+revision 5f3a9d2c1b7e through two upgrades to head. One preliminary PostgreSQL
+configuration test inherited LOG_FORMAT=text from a local launcher. It passed
+after removing that test-only override.
+
+The browser suite uses the real login page, consent API, an ephemeral HTTP
+callback listener and the token exchange on an isolated SQLite backend.
+Playwright exercised approval, denial and dashboard revocation on desktop,
+tablet and phone. The first run's three failures were an ambiguous locator
+in the existing manual-token test. After narrowing the locator **9 passed**
+on the same built frontend and test backend. The original runner stalled at
+Windows server teardown. The rerun used the existing servers and they were
+then stopped explicitly. Vitest passed **140 tests**. TypeScript, ESLint and
+the production build passed. Prettier was checked with line-ending detection
+because this Windows checkout has CRLF files.
+
+Separately, Codex CLI 0.180.0 used a temporary server entry on
+`http://127.0.0.1:8021/mcp` with the real FastAPI service, local PostgreSQL 16
+and Vite on localhost:4174. Both `mcp add` and `mcp login` initiated OAuth.
+The CLI could not launch the default browser in this environment. Playwright
+opened the printed URL, signed in to a new registered account, checked the
+email, and approved access. The browser returned to the actual CLI callback
+without pasting a code or token. Codex's app server reported OAuth and all
+13 tools through `mcpServerStatus/list`. A `mcpServer/tool/call` for
+`view_cart` matched the test account's unique budget. After dashboard
+revocation the same call returned “Authentication required”. The temporary
+CLI entry was logged out and removed. No Codex model turn or Groq request
+was needed. Public vendor sessions and Render deployment remain unverified.

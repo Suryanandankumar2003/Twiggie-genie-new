@@ -49,6 +49,12 @@ EXPECTED_TABLES = {
     "group_lines",
     # user-managed external MCP credentials
     "mcp_access_tokens",
+    # OAuth authorization server
+    "oauth_clients",
+    "oauth_grants",
+    "oauth_authorization_requests",
+    "oauth_authorization_codes",
+    "oauth_tokens",
 }
 
 EXPECTED_TRIGGERS = {
@@ -105,13 +111,43 @@ def test_upgrade_downgrade_and_models_match_migrations(test_database_url: str) -
     command.upgrade(config, "head")
 
 
+def test_oauth_upgrade_preserves_existing_owner_and_mcp_access(test_database_url, settings):
+    """Exercise the same upgrade path as an existing pre-OAuth installation."""
+    from sqlalchemy.orm import Session
+
+    from app.models import User
+    from app.services.mcp_access_service import create_token, user_from_mcp_token
+    from tests.db_factory import add_user
+
+    config = alembic_config(test_database_url)
+    command.upgrade(config, "head")
+    engine = create_db_engine(test_database_url)
+    owner_id = None
+    try:
+        command.downgrade(config, "5f3a9d2c1b7e")
+        with Session(engine, expire_on_commit=False) as session:
+            user = add_user(session)
+            owner_id = user.id
+            old = create_token(session, user, 7)
+        command.upgrade(config, "head")
+        command.upgrade(config, "head")  # container restart
+        with Session(engine) as session:
+            assert user_from_mcp_token(session, old.token, settings).id == owner_id
+    finally:
+        command.upgrade(config, "head")
+        if owner_id is not None:
+            with engine.begin() as connection:
+                connection.execute(User.__table__.delete().where(User.id == owner_id))
+        engine.dispose()
+
+
 def test_head_creates_every_model_table_and_the_triggers(test_database_url: str) -> None:
     command.upgrade(alembic_config(test_database_url), "head")
     engine = create_db_engine(test_database_url)
     try:
         assert _tables(engine) == set(Base.metadata.tables)  # models and migrations agree
         assert _tables(engine) == EXPECTED_TABLES
-        assert len(_tables(engine)) == 20
+        assert len(_tables(engine)) == 25
         assert _triggers(engine) >= EXPECTED_TRIGGERS
         assert is_at_head(engine)
         assert current_revision(engine) == head_revision()

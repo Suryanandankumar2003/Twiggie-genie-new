@@ -57,7 +57,8 @@ from app.mcp_server.schemas import parse
 from app.mcp_server.tools import TOOLS, TOOLS_BY_NAME, ToolCall, ToolSpec
 from app.mcp_server.wording import SERVER_INSTRUCTIONS, for_mcp
 from app.schemas.errors import ErrorBody, ErrorResponse
-from app.services.mcp_access_service import user_from_mcp_token
+from app.services.mcp_access_service import authenticate_mcp_token
+from app.services.oauth_service import oauth_issuer
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,16 @@ def run_tool(
     try:
         parsed = parse(tool.input_model, arguments)
         with session_scope() as session:
-            user = user_from_mcp_token(session, token, settings)
+            principal = authenticate_mcp_token(session, token, settings)
+            # Only explicitly read-only tools are accessible to a read grant.
+            required_scope = (
+                "commerce:read" if tool.annotations.read_only_hint is True else "commerce:write"
+            )
+            if required_scope not in principal.scopes:
+                return _failure(
+                    "insufficient_scope", f"This tool requires the {required_scope} permission."
+                )
+            user = principal.user
             user_id = str(user.id)
             result = _success(tool.handler(ToolCall(session, user, settings, now), parsed))
     except TokenError as exc:  # logged out or disabled since the HTTP check
@@ -227,7 +237,14 @@ class McpEndpoint:
             ),
         )
         self._app = AuthenticationMiddleware(
-            RequireAuthMiddleware(http_app, required_scopes=[]),
+            RequireAuthMiddleware(
+                http_app,
+                required_scopes=[],
+                resource_metadata_url=(
+                    f"{oauth_issuer(self._settings)}/.well-known/oauth-protected-resource{MCP_PATH}"
+                ),
+                scopes_supported=["commerce:read", "commerce:write"],
+            ),
             backend=BearerAuthBackend(TwiggyTokenVerifier(self._settings)),
         )
         try:

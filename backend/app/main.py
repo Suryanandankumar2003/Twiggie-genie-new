@@ -103,7 +103,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Mcp-Name",
         ],
         # Retry-After tells the frontend how long to wait after a 429.
-        expose_headers=[REQUEST_ID_HEADER, "Retry-After", "Idempotency-Replayed"],
+        expose_headers=[
+            REQUEST_ID_HEADER,
+            "Retry-After",
+            "Idempotency-Replayed",
+            "WWW-Authenticate",
+        ],
         max_age=600,
     )
     app.add_middleware(RequestContextMiddleware)

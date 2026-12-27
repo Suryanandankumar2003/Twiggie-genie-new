@@ -56,6 +56,8 @@ class RequestContextMiddleware:
                 status_code = message["status"]
                 # Set (not append): error handlers may already have added it.
                 MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                if scope["path"].startswith(("/api/oauth/", "/api/integrations/mcp")):
+                    MutableHeaders(scope=message)["Cache-Control"] = "no-store"
             await send(message)
 
         try:

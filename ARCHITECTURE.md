@@ -623,13 +623,42 @@ credential: owner id, SHA-256 token hash, short hint, UTC creation/expiry and
 optional UTC revocation time. The plaintext `tg_mcp_...` value is returned only
 from `POST /api/integrations/mcp/tokens`, then discarded by the server.
 
-At `/mcp`, `TwiggyTokenVerifier` accepts either the existing signed JWT path
-(including `/api/eval/token` compatibility) or the dedicated opaque-token path.
+At `/mcp`, `TwiggyTokenVerifier` accepts the existing signed JWT path
+(including `/api/eval/token` compatibility), OAuth access tokens and dedicated opaque tokens.
 The latter looks up the hash and checks expiry, revocation and active owner on
 every request. MCP tool execution repeats the same check before loading the
 user, so a token revoked between middleware and tool execution cannot operate.
 All queries include the authenticated owner id for list and revoke operations;
 an id belonging to another user is deliberately reported as not found.
+
+### OAuth 2.1 authorization server
+
+The same FastAPI service publishes MCP OAuth discovery documents and
+authorization endpoints. Dynamic public clients register exact HTTPS or
+loopback redirect URIs. Every authorization request requires PKCE S256 and is
+bound to the exact redirect URI, client, requested resource and scopes. The
+browser is redirected to the React consent page, where the existing Twiggy
+account login identifies the resource owner. The server creates a one-use
+authorization code, exchanges it for short-lived opaque access and refresh
+tokens, and rotates refresh tokens on use.
+
+The MCP SDK validates request shapes. The service retains the original redirect
+string for exact matching. Client names are self-reported, so consent also
+displays the callback origin. Only digests of authorization codes and tokens
+are persisted. The token row supplies the account, audience and scopes.
+MCP checks the active account, client, grant and token at request and call
+time. Only explicitly read-only tools accept `commerce:read`. Other tools
+require `commerce:write`. Existing order and budget confirmations still apply.
+
+Each user/client pair has one grant. PostgreSQL locks it during token issuance,
+rotation, replacement and revocation. SQLite takes the existing write lock
+before reading mutable state. Reconsent retires all outstanding codes and
+tokens for that pair. Replaying a rotated refresh token revokes the active
+pair in the same authorization, following
+[RFC 9700 §4.14](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14).
+The dashboard distinguishes an unexchanged code from issued credentials and
+updates last activity at most once per minute. It cannot observe whether a
+particular assistant is currently online.
 
 ## 2j. ✅ The ordering agent (Phase 8)
 

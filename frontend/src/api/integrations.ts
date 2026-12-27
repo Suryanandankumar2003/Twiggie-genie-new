@@ -13,9 +13,28 @@ export interface McpTokenSummary {
 
 export interface McpIntegration {
   server_url: string
-  authentication: 'bearer_header'
+  authentication: 'oauth2_authorization_code_pkce' | 'bearer_header'
   one_click_supported: boolean
   tokens: McpTokenSummary[]
+}
+
+export interface OAuthConsent {
+  request_id: string
+  client_name: string
+  redirect_origin: string
+  account_email: string | null
+  scopes: string[]
+  expires_at: string
+}
+
+export interface ConnectedApplication {
+  client_id: string
+  client_name: string
+  scopes: string[]
+  connected_at: string
+  last_activity_at: string | null
+  revoked: boolean
+  status: 'active' | 'revoked' | 'pending' | 'inactive'
 }
 
 export interface McpTokenCreated extends McpTokenSummary {
@@ -34,3 +53,25 @@ export const revokeMcpToken = (tokenId: string) =>
   apiRequest<McpTokenSummary>(`/api/integrations/mcp/tokens/${encodeURIComponent(tokenId)}`, {
     method: 'DELETE',
   })
+
+export const fetchOAuthConsent = (requestId: string, signal?: AbortSignal) =>
+  apiRequest<OAuthConsent>(`/api/oauth/consent/${encodeURIComponent(requestId)}`, { signal })
+
+export const approveOAuthConsent = (requestId: string) =>
+  apiRequest<{ redirect_url: string }>(
+    `/api/oauth/consent/${encodeURIComponent(requestId)}/approve`,
+    {
+      method: 'POST',
+    },
+  )
+
+export const denyOAuthConsent = (requestId: string) =>
+  apiRequest<{ redirect_url: string }>(`/api/oauth/consent/${encodeURIComponent(requestId)}/deny`, {
+    method: 'POST',
+  })
+
+export const fetchConnectedApplications = (signal?: AbortSignal) =>
+  apiRequest<ConnectedApplication[]>('/api/oauth/apps', { signal })
+
+export const revokeConnectedApplication = (clientId: string) =>
+  apiRequest<void>(`/api/oauth/apps/${encodeURIComponent(clientId)}`, { method: 'DELETE' })

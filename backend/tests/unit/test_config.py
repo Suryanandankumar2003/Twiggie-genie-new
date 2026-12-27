@@ -137,8 +137,8 @@ class TestNormalizeDatabaseUrl:
 # --- .env.example stays in step with Settings (Phase 6A) --------------------------
 
 ENV_EXAMPLE = BACKEND_DIR.parent / ".env.example"
-# Variables in .env.example that are for docker-compose's PostgreSQL, not the app.
-COMPOSE_ONLY_VARS = {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"}
+# Docker Compose consumes these directly and passes the resolved URLs to the app.
+COMPOSE_ONLY_VARS = {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "COMPOSE_FRONTEND_URL"}
 
 
 def _documented_vars() -> set[str]:

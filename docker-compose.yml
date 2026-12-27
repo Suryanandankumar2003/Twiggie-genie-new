@@ -38,6 +38,8 @@ services:
       # Inside Docker the database host is the "db" service, not localhost.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy}@db:5432/${POSTGRES_DB:-twiggy}
       MCP_INTERNAL_URL: http://backend:8000/mcp
+      # Browser OAuth returns to the bundled nginx frontend, not the Vite dev port.
+      FRONTEND_URL: ${COMPOSE_FRONTEND_URL:-http://localhost:8080}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
     ports:
       - "127.0.0.1:8000:8000"

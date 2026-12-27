@@ -28,6 +28,6 @@ class McpTokenCreated(McpTokenSummary):
 
 class McpIntegrationOut(BaseModel):
     server_url: str
-    authentication: Literal["bearer_header"]
+    authentication: Literal["oauth2_authorization_code_pkce", "bearer_header"]
     one_click_supported: bool = False
     tokens: list[McpTokenSummary]

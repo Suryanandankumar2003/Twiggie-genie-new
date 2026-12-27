@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -13,9 +14,18 @@ from app.core.tokens import TokenError
 from app.db.session import begin_change
 from app.models import McpAccessToken, User
 from app.schemas.integrations import McpTokenCreated, McpTokenSummary
+from app.services.oauth_service import authenticate_access_token
 from app.utils.time import utc_now
 
 TOKEN_PREFIX = "tg_mcp_"  # noqa: S105 - public token prefix, not a credential
+OAUTH_PREFIX = "tg_oauth_at_"
+
+
+@dataclass(frozen=True)
+class McpPrincipal:
+    user: User
+    scopes: list[str]
+    resource: str | None = None
 
 
 def _hash(token: str) -> str:
@@ -90,14 +100,26 @@ def revoke_token(session: Session, user: User, token_id: uuid.UUID) -> McpTokenS
 
 def user_from_mcp_token(session: Session, token: str, settings: Settings) -> User:
     """Authenticate a dedicated token, or retain JWT/eval-token compatibility."""
+    return authenticate_mcp_token(session, token, settings).user
+
+
+def authenticate_mcp_token(session: Session, token: str, settings: Settings) -> McpPrincipal:
+    """Authenticate OAuth, dedicated opaque, JWT or evaluation credentials."""
+    if token.startswith(OAUTH_PREFIX):
+        result = authenticate_access_token(session, token, settings.mcp_public_url)
+        if result is None:
+            raise TokenError("oauth_access_token_invalid")
+        user, scopes, resource = result
+        return McpPrincipal(user=user, scopes=scopes, resource=resource)
     if not token.startswith(TOKEN_PREFIX):
         from app.services.auth_service import user_from_token
 
-        return user_from_token(session, token, settings)
+        return McpPrincipal(
+            user=user_from_token(session, token, settings),
+            scopes=["commerce:read", "commerce:write"],
+        )
 
-    row = session.scalar(
-        select(McpAccessToken).where(McpAccessToken.token_hash == _hash(token))
-    )
+    row = session.scalar(select(McpAccessToken).where(McpAccessToken.token_hash == _hash(token)))
     now = utc_now()
     if row is None:
         raise TokenError("mcp_token_not_found")
@@ -108,4 +130,4 @@ def user_from_mcp_token(session: Session, token: str, settings: Settings) -> Use
     user = session.get(User, row.user_id)
     if user is None or not user.is_active:
         raise TokenError("mcp_token_user_unavailable")
-    return user
+    return McpPrincipal(user=user, scopes=["commerce:read", "commerce:write"])
