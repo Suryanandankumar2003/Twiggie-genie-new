@@ -103,6 +103,20 @@ def _load_initial_migration() -> ModuleType:
     return _load_migration("*_initial_schema.py")
 
 
+def test_demo_accounts_revision_is_the_repository_head() -> None:
+    """Keep the demo-account schema change in the deployed migration graph.
+
+    A prior deployment ran against a database that already contained this
+    revision, while its checkout did not contain the revision file. Alembic
+    then failed before Uvicorn could bind Render's port. This explicit check
+    makes that release-integrity error fail in CI instead of at startup.
+    """
+    migration = _load_migration("*_c3d4e5f6a7b8_*.py")
+    assert migration.revision == "c3d4e5f6a7b8"
+    assert migration.down_revision == "8c4f1e2a9b6d"
+    assert head_revision() == "c3d4e5f6a7b8"
+
+
 def test_upgrade_downgrade_and_models_match_migrations(test_database_url: str) -> None:
     config = alembic_config(test_database_url)
 

@@ -1619,3 +1619,22 @@ postgres:17.12-alpine. Actions: checkout@v7, setup-python@v7, setup-node@v7.
   frontend typecheck, ESLint and production Vite build passed. Profile API
   tests **42 passed** and targeted backend Ruff passed. No commit or deployment
   was performed.
+
+## Render migration-chain incident (28 December 2026)
+
+- Root cause confirmed: Render was running commit `928fb4c`, whose checkout
+  stops at `8c4f1e2a9b6d`, against a database whose `alembic_version` already
+  contains `c3d4e5f6a7b8`. The missing revision is a real tracked migration in
+  the current release; it adds the non-null `users.is_demo` column with a
+  `false` default. This is a code/database release mismatch, not a reason to
+  stamp or rewrite production state.
+- Added a migration-graph regression test and made `scripts/start.sh` report a
+  clear fail-closed message before Uvicorn when migrations fail.
+- Migration suite: **11 passed**. Unit/security suites: **1,299 passed**.
+  The full backend invocation reached **1,813 passed** but had **142 setup
+  errors** from the sandbox's inaccessible Windows temp directory and absent
+  untracked dataset fixtures; no migration test failed.
+- Production database inspection, backup, migration execution, Render deploy,
+  and live MCP/OAuth verification remain pending because no production
+  database credentials or Render/GitHub network access are available in this
+  environment.

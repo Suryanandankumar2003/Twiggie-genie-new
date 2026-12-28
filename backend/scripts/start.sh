@@ -3,7 +3,11 @@
 set -e
 
 echo "Applying database migrations..."
-alembic upgrade head
+if ! alembic upgrade head; then
+  echo "Database migration failed; refusing to start the API." >&2
+  echo "Check that the deployed code contains the complete Alembic revision chain." >&2
+  exit 1
+fi
 
 # --proxy-headers: trust X-Forwarded-* only from the IPs listed in the
 # FORWARDED_ALLOW_IPS environment variable. Settings validation rejects a
